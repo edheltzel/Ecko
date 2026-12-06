@@ -9,8 +9,8 @@ request flow see [`ARCHITECTURE.md`](ARCHITECTURE.md); for egress detail see
 
 ## Trust boundary
 
-- **Localhost only.** The daemon binds `localhost:3246` (`PORT`, default 3246). It is meant
-  to be reachable only by other processes on the same machine; do not expose it to a network.
+- **Localhost only.** The daemon binds `127.0.0.1:3246` (`PORT`, default 3246), so other
+  machines on the network cannot reach it. Only processes on the same machine can.
 - **CORS restricted to localhost.** `Access-Control-Allow-Origin` is hard-set to
   `http://localhost` (`core/server.ts`); `OPTIONS` returns `204`. Browsers on other origins
   cannot read responses.
