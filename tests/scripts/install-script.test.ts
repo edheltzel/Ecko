@@ -911,7 +911,7 @@ exit 0
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, INSTALL_TIMEOUT_MS);
 
   test("migrates an Echo install: com.echo and com.echo.menu quarantined, config copied, state carried, configured resources kept", async () => {
     const root = mkdtempSync(join(tmpdir(), "ecko-install-echo-migration-"));
