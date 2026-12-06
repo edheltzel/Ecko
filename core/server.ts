@@ -81,6 +81,8 @@ import {
   setCircuitBreakerLogger,
   shouldSkipProvider,
 } from "./circuit-breaker";
+import { parseFocusHint } from "../shared/focus-hint";
+import type { FocusHint } from "../shared/focus-hint";
 
 // =============================================================================
 // Types and Interfaces
@@ -1659,27 +1661,26 @@ export async function speakWithFallback(
 // invented before the first accepted notification. `posted` means osascript
 // exited 0, which is not proof Notification Center displayed the banner.
 type VisualDelivery = {
-    route: "osascript" | "native";
-    outcome: "posted" | "failed" | "spawn-error" | "skipped" | "disabled";
+  route: "osascript" | "native" | "app";
+  outcome: "posted" | "failed" | "spawn-error" | "skipped" | "disabled";
   at: string;
-    detail: string;
-  };
+  detail: string;
+  reason?: string;
+};
   let lastVisualDelivery: VisualDelivery | null = null;
+const VISUAL_ACK_TIMEOUT_MS = parseBoundedInt(resolveEckoEnv("ECKO_VISUAL_ACK_TIMEOUT_MS"), 2000, 200, 10000);
+const VISUAL_PATH = /^\/visual\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
+const pendingVisuals = new Map<string, PendingVisual>();
+const completedVisuals = new Map<string, { outcome: "posted" | "fell-back"; expires: number }>();
+let visualClient: ReadableStreamDefaultController<Uint8Array> | null = null;
+let visualAuthorization: string | null = null;
+let visualLastAckAt: string | null = null;
 
-  function recordVisualDelivery(
-    route: VisualDelivery["route"],
-  outcome: VisualDelivery["outcome"],
-    detail: string,
-): void {
-  const row: VisualDelivery = {
-    route,
-    outcome,
-    at: new Date().toISOString(),
-    detail: detail.slice(0, 200),
-  };
+  function recordVisualDelivery(route: VisualDelivery["route"], outcome: VisualDelivery["outcome"], detail: string, reason?: string): void {
+  const row: VisualDelivery = { route, outcome, at: new Date().toISOString(), detail: detail.slice(0, 200), reason };
   lastVisualDelivery = row;
   log(outcome === "failed" || outcome === "spawn-error" ? "error" : "info",
-    `🖼️  Banner ${route} ${outcome}${row.detail ? `: ${row.detail}` : ""}`);
+    `Banner ${route} ${outcome}${reason ? `: ${reason}` : ""}${row.detail ? `: ${row.detail}` : ""}`);
 }
 
 // Fire the legacy macOS banner immediately, OUTSIDE the play queue: a banner
@@ -1688,22 +1689,93 @@ type VisualDelivery = {
 // visual notification pass the exact additive marker below and skip this path.
 // Raw HTTP callers and unknown marker values retain the legacy fallback.
 // The spawn is observed: a non-zero exit or a throw is recorded, not swallowed.
-function showBanner(sanitizedTitle: string, sanitizedMessage: string): void {
-  let script: string;
+function showBanner(sanitizedTitle: string, sanitizedMessage: string, slot: NotifySlot = "generic", focus?: FocusHint): void {
+  const body = stripMarkers(extractEmotionalMarker(sanitizedMessage).cleaned);
+  const fallback = (reason: string) => showScriptBanner(sanitizedTitle, body, reason);
+  if (!visualClient) return fallback("no-visual-client");
+  if (pendingVisuals.size >= 256) return fallback("app-failed");
+  const id = crypto.randomUUID();
+  const client = visualClient;
+  const expires = Date.now() + VISUAL_ACK_TIMEOUT_MS;
+  const timer = setTimeout(() => failVisual(id, "app-timeout"), VISUAL_ACK_TIMEOUT_MS);
+  pendingVisuals.set(id, { client, expires, timer, fallback });
+  sendSse(client, "event: notify\ndata: " + JSON.stringify({ id, title: sanitizedTitle, body, slot, expires_at: new Date(expires).toISOString(), focus }) + "\n\n");
+}
+
+function showScriptBanner(title: string, body: string, reason: string): void {
   try {
-    const visible = stripMarkers(extractEmotionalMarker(sanitizedMessage).cleaned);
-    script = `display notification "${escapeForAppleScript(visible)}" with title "${escapeForAppleScript(sanitizedTitle)}" sound name ""`;
+    const script = `display notification "${escapeForAppleScript(body)}" with title "${escapeForAppleScript(title)}" sound name ""`;
+    void spawnSafe(MACOS_OSASCRIPT_BIN, ["-e", script])
+      .then(() => recordVisualDelivery("osascript", "posted", "", reason))
+      .catch(error => recordVisualDelivery("osascript", "failed", String(error), reason));
   } catch (error) {
-    console.error("Notification display error:", error);
-    recordVisualDelivery("osascript", "spawn-error", error instanceof Error ? error.message : String(error));
-    return;
+    recordVisualDelivery("osascript", "spawn-error", String(error), reason);
   }
-  void spawnSafe(MACOS_OSASCRIPT_BIN, ['-e', script])
-    .then(() => recordVisualDelivery("osascript", "posted", ""))
-    .catch((error) => {
-      console.error("Notification display error:", error);
-      recordVisualDelivery("osascript", "failed", error instanceof Error ? error.message : String(error));
-    });
+}
+
+type PendingVisual = {
+  client: ReadableStreamDefaultController<Uint8Array>;
+  expires: number;
+  timer: ReturnType<typeof setTimeout>;
+  fallback: (reason: string) => void;
+};
+
+function finishVisual(id: string, outcome: "posted" | "fell-back"): PendingVisual | undefined {
+  const pending = pendingVisuals.get(id);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pendingVisuals.delete(id);
+  for (const [key, entry] of completedVisuals) {
+    if (entry.expires <= Date.now()) completedVisuals.delete(key);
+  }
+  if (completedVisuals.size >= 1024) completedVisuals.delete(completedVisuals.keys().next().value!);
+  completedVisuals.set(id, { outcome, expires: Date.now() + 60000 });
+  return pending;
+}
+
+function failVisual(id: string, reason: string): void {
+  finishVisual(id, "fell-back")?.fallback(reason);
+}
+
+function disconnectVisual(client: ReadableStreamDefaultController<Uint8Array>): void {
+  if (visualClient === client) visualClient = null;
+  for (const [id, pending] of pendingVisuals) {
+    if (pending.client === client) failVisual(id, "app-disconnected");
+  }
+}
+
+async function acknowledgeVisual(req: Request, id: string): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await readJsonObject(req);
+    if (typeof body.outcome !== "string" || !["posted", "denied", "failed", "expired"].includes(body.outcome) ||
+        (body.authorization !== undefined && (typeof body.authorization !== "string" || !["authorized", "denied", "notDetermined", "provisional", "ephemeral"].includes(body.authorization))) ||
+        (body.listed !== undefined && typeof body.listed !== "boolean") ||
+        (body.detail !== undefined && (typeof body.detail !== "string" || body.detail.length > 200))) throw new Error("Invalid visual acknowledgement");
+  } catch {
+    return Response.json({ accepted: false, reason: "bad-body" }, { status: 400 });
+  }
+  let pending = pendingVisuals.get(id);
+  if (pending && pending.expires <= Date.now()) {
+    failVisual(id, "app-timeout");
+    pending = undefined;
+  }
+  if (!pending) {
+    const completed = completedVisuals.get(id);
+    if (!completed || completed.expires <= Date.now()) return Response.json({ accepted: false, reason: "unknown-id" }, { status: 404 });
+    return completed.outcome === "posted" ? Response.json({ accepted: true }) : Response.json({ accepted: false, reason: "fell-back" }, { status: 409 });
+  }
+  if (pending.client === visualClient) {
+    visualAuthorization = typeof body.authorization === "string" ? body.authorization : null;
+    visualLastAckAt = new Date().toISOString();
+  }
+  if (body.outcome === "posted" && (body.authorization === undefined || body.authorization === "authorized")) {
+    finishVisual(id, "posted");
+    recordVisualDelivery("app", "posted", "");
+  } else {
+    failVisual(id, `app-${body.outcome === "posted" ? "denied" : body.outcome}`);
+  }
+  return Response.json({ accepted: true });
 }
 
 // The play queue's injected player: speak one line and record its resolution
@@ -1975,6 +2047,7 @@ function acceptNotification(
     captureReservation?: CaptureReservationRequest;
     speakMode?: SpeakMode;
     slot?: NotifySlot;
+    focus?: FocusHint;
   },
 ): void {
   const titleValidation = validateInput(opts.title);
@@ -2004,7 +2077,7 @@ function acceptNotification(
   } else if (!bannerSwitch.read()) {
     recordVisualDelivery("osascript", "disabled", "");
   } else {
-    showBanner(titleValidation.sanitized!, messageValidation.sanitized!);
+    showBanner(titleValidation.sanitized!, messageValidation.sanitized!, opts.slot, opts.focus);
   }
 
   if (!opts.voiceEnabled) {
@@ -2117,8 +2190,9 @@ async function healthBody(): Promise<Record<string, unknown>> {
     // Additive: the most recent visual delivery. null until the first
     // accepted notification. `posted` means osascript exited 0.
     visual: lastVisualDelivery
-      ? { route: lastVisualDelivery.route, outcome: lastVisualDelivery.outcome, at: lastVisualDelivery.at }
+      ? { route: lastVisualDelivery.route, outcome: lastVisualDelivery.outcome, at: lastVisualDelivery.at, reason: lastVisualDelivery.reason }
       : null,
+    visual_client: { connected: visualClient !== null, authorization: visualAuthorization, last_ack_at: visualLastAckAt },
     circuit_breakers: {
       edgetts: {
         open: circuitBreakers.edgetts.isOpen,
@@ -2151,6 +2225,7 @@ function sendSse(controller: ReadableStreamDefaultController<Uint8Array>, chunk:
     controller.enqueue(sseEncoder.encode(chunk));
   } catch {
     stateSubscribers.delete(controller);
+    disconnectVisual(controller);
   }
 }
 
@@ -2164,37 +2239,39 @@ async function publishStateIfChanged(): Promise<void> {
   for (const controller of stale) sendSse(controller, chunk);
 }
 
-function stateEvents(signal: AbortSignal): Response {
+function stateEvents(signal: AbortSignal, visual = false): Response {
   let subscriber: ReadableStreamDefaultController<Uint8Array> | null = null;
   let ping: ReturnType<typeof setInterval> | null = null;
   const stop = () => {
     if (ping) clearInterval(ping);
-    if (subscriber) stateSubscribers.delete(subscriber);
+    if (subscriber) {
+      stateSubscribers.delete(subscriber);
+      disconnectVisual(subscriber);
+    }
     if (stateSubscribers.size === 0 && stateTicker) {
       clearInterval(stateTicker);
       stateTicker = null;
     }
+    signal.removeEventListener("abort", stop);
   };
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       subscriber = controller;
-      const seen = controlState();
-      sendSse(controller, "event: state\ndata: " + JSON.stringify(await healthBody()) + "\n\n");
-      if (signal.aborted) return;
-      stateSubscribers.set(controller, seen);
-      stateTicker ??= setInterval(() => { void publishStateIfChanged(); }, 250);
-      ping = setInterval(() => sendSse(controller, ": ping\n\n"), 15_000);
+      if (signal.aborted) return stop();
       signal.addEventListener("abort", stop, { once: true });
+      if (visual) {
+        if (visualClient) disconnectVisual(visualClient);
+        visualClient = controller;
+        visualAuthorization = null;
+      }
+      stateSubscribers.set(controller, controlState());
+      stateTicker ??= setInterval(() => { void publishStateIfChanged(); }, 250);
+      ping = setInterval(() => sendSse(controller, ": ping\n\n"), 15000);
+      sendSse(controller, "event: state\ndata: " + JSON.stringify(await healthBody()) + "\n\n");
     },
     cancel: stop,
   });
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-store",
-      "X-Accel-Buffering": "no",
-    },
-  });
+  return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
 }
 
 export const server = serve({
@@ -2250,7 +2327,13 @@ export const server = serve({
     if (dashboardGet && (!isLoopbackAddress(peer) || !isLocalHostHeader(req.headers.get("host"), bunServer.port))) {
       return new Response("Forbidden", { status: 403 });
     }
-    const controlWrite = req.method === "POST" && CONTROL_WRITE_PATHS.has(url.pathname);
+    const visualAck = req.method === "POST" && VISUAL_PATH.exec(url.pathname);
+    if ((visualAck || (url.pathname === "/events" && url.searchParams.get("visual") === "1")) &&
+        (!isLoopbackAddress(peer) || !isLocalHostHeader(req.headers.get("host"), bunServer.port) ||
+         (req.method === "GET" && req.headers.has("origin")))) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    const controlWrite = req.method === "POST" && (CONTROL_WRITE_PATHS.has(url.pathname) || Boolean(visualAck));
     const exemptHealth = (healthGet || dashboardGet || controlWrite) && isLoopbackAddress(peer);
     const rateKey = exemptHealth ? null
       : healthGet ? `health:${clientIp}`
@@ -2276,7 +2359,7 @@ export const server = serve({
     // Same-origin write guard (ATL-ECHO-SNOOZE-DASH-01). A browser page on
     // another origin must not drive the controls the dashboard uses. Requests
     // without Origin/Referer (CLI, curl, host adapters) are unchanged.
-    if (req.method === "POST" && GUARDED_WRITE_PATHS.has(url.pathname) &&
+    if (req.method === "POST" && (GUARDED_WRITE_PATHS.has(url.pathname) || visualAck) &&
         !isSameOriginWrite(req.headers.get("origin"), req.headers.get("referer"), url.port)) {
       return new Response(
         JSON.stringify({ status: "error", message: "Cross-origin write rejected" }),
@@ -2299,6 +2382,8 @@ export const server = serve({
         },
       });
     }
+
+    if (visualAck) return acknowledgeVisual(req, visualAck[1]!);
 
     if (url.pathname === "/notify" && req.method === "POST") {
       const reqId = generateRequestId();
@@ -2354,7 +2439,7 @@ export const server = serve({
         // (plan R7). True playback outcome lives in the audio-lifecycle log.
         acceptNotification(reqId, {
           title, message, voiceEnabled, voiceId, voiceSettings, sessionId, nativeVisualShown,
-          captureReservation, speakMode, slot: parsedSlot.slot,
+          captureReservation, speakMode, slot: parsedSlot.slot, focus: parseFocusHint(data.focus),
         });
 
         log('info', `📥 Notification accepted (queue depth: ${playQueue.depth})`, ctx);
@@ -2702,7 +2787,7 @@ export const server = serve({
 
     if (url.pathname === "/events" && req.method === "GET") {
       bunServer.timeout(req, 0);
-      return stateEvents(req.signal);
+      return stateEvents(req.signal, url.searchParams.get("visual") === "1");
     }
 
     const supported = [
@@ -2718,6 +2803,7 @@ export const server = serve({
       "POST /replay",
       "GET /health",
       "GET /events",
+      "POST /visual/:id",
       "GET /voices",
       "GET /dashboard",
       "GET /dashboard/config",

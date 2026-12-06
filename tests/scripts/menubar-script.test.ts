@@ -37,9 +37,10 @@ echo "codesign $*" >> ${JSON.stringify(log)}
 echo "launchctl $*" >> ${JSON.stringify(log)}
 if [ "$1" = print ]; then exit ${loaded ? 0 : 113}; fi
 `, { mode: 0o755 });
+  writeFileSync(join(bin, "lsregister"), `#!/bin/bash\necho "lsregister $*" >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
   const system = join(root, "system");
   mkdirSync(system, { recursive: true });
-  const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, ECKO_SHIM_SYSTEM_PREFIX: system };
+  const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, ECKO_SHIM_SYSTEM_PREFIX: system, ECKO_LSREGISTER_BIN: join(bin, "lsregister") };
   return { home, env, log };
 }
 
@@ -62,6 +63,8 @@ describe("scripts/menubar.sh", () => {
     expect(existsSync(join(app, "Contents/MacOS/EckoMenu"))).toBe(true);
     const info = readFileSync(join(app, "Contents/Info.plist"), "utf8");
     expect(info).toContain("<key>LSUIElement</key><true/>");
+    expect(info).toContain("<key>CFBundleIconFile</key><string>AppIcon</string>");
+    expect(existsSync(join(app, "Contents/Resources/AppIcon.icns"))).toBe(true);
     expect(info).toContain("<string>com.ecko.menu</string>");
     const plist = readFileSync(join(home, "Library/LaunchAgents/com.ecko.menu.plist"), "utf8");
     expect(plist).toContain("<key>RunAtLoad</key><true/>");
@@ -69,6 +72,9 @@ describe("scripts/menubar.sh", () => {
     const calls = readFileSync(log, "utf8");
     expect(calls).toContain("swift build -c release");
     expect(calls).toContain("codesign --force --sign -");
+    expect(calls).toContain(`lsregister -f ${app}`);
+    expect(calls.indexOf("codesign ")).toBeLessThan(calls.indexOf("lsregister -f"));
+    expect(calls.indexOf("lsregister -f")).toBeLessThan(calls.indexOf("launchctl bootstrap"));
     expect(calls).toMatch(/launchctl bootstrap gui\/\d+ .*com\.ecko\.menu\.plist/);
     expect(calls).not.toMatch(/com\.ecko\.plist/);
     expect(calls).not.toMatch(/com\.ecko(\s|$)/m);
@@ -110,12 +116,13 @@ describe("scripts/menubar.sh", () => {
   });
 
   test("uninstall removes the app and its LaunchAgent, nothing else", async () => {
-    const { home, env } = setup();
+    const { home, env, log } = setup();
     await run(SCRIPT, ["install"], env);
     const daemonPlist = join(home, "Library/LaunchAgents/com.ecko.plist");
     writeFileSync(daemonPlist, "daemon");
     const result = await run(SCRIPT, ["uninstall"], env);
     expect(result.exitCode).toBe(0);
+    expect(readFileSync(log, "utf8")).toContain(`lsregister -u ${join(home, "Library/Application Support/ecko/Ecko.app")}`);
     expect(existsSync(join(home, "Library/Application Support/ecko/Ecko.app"))).toBe(false);
     expect(existsSync(join(home, "Library/LaunchAgents/com.ecko.menu.plist"))).toBe(false);
     expect(readFileSync(daemonPlist, "utf8")).toBe("daemon");

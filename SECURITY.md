@@ -29,6 +29,19 @@ request flow see [`ARCHITECTURE.md`](ARCHITECTURE.md); for egress detail see
   (fail-closed); the daemon only learns about a successful native delivery after the fact,
   via the exact `visual_delivery: "native"` marker (see [`docs/http-api.md`](docs/http-api.md)).
 
+- **Native app banners use a private visual subscription.** `/events?visual=1` requires a
+  loopback peer, a local `Host`, and no `Origin` header. Only the newest opted-in stream
+  receives notification text and its random UUID; ordinary dashboard streams do not.
+  `POST /visual/:id` requires loopback/local Host and the same-origin write guard. No ack
+  after two seconds, denial, failure, or disconnect falls back to AppleScript.
+- **Click hints are data, not commands.** A local `/notify` caller may supply an app bundle id,
+  Herdr socket/pane, or tmux pane. Core validates the shape; the app validates again before
+  a click. Bundle ids must be reverse-DNS and resolve to installed apps. Herdr sockets must
+  resolve below the app's configured Herdr sessions directory and be sockets; pane ids are
+  grammar-checked. Fixed argv select tmux panes, and Herdr receives a fixed `pane.focus`
+  JSON request. No payload text is executed through a shell. Actions run only on a click.
+  This still lets any local caller suggest a focus target; it is not authentication.
+
 There is **no authentication** on `/notify` - any local process may request speech - and
 the same applies to `/mute` (#83): any local process may flip the global mute. `GET /voices`
 is likewise unauthenticated: any local process can read the configured persona keys and the

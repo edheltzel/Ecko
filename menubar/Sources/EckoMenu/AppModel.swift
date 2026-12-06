@@ -292,6 +292,7 @@ final class AppModel {
         switch event {
         case .opened: relink(.opened)
         case let .state(health): apply(DaemonOutcome(health: health))
+        case .notify: break
         }
     }
 

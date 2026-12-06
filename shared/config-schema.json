@@ -47,6 +47,7 @@
     "ECKO_PLAY_QUEUE_PLAYER_TIMEOUT_MS": { "type": ["string", "integer"], "minimum": 1000 },
     "ECKO_AUDIO_PROCESS_TIMEOUT_MS": { "type": ["string", "integer"], "minimum": 1 },
     "ECKO_NOTIFICATION_PROCESS_TIMEOUT_MS": { "type": ["string", "integer"], "minimum": 1 },
+    "ECKO_VISUAL_ACK_TIMEOUT_MS": { "type": ["string", "integer"], "minimum": 200, "maximum": 10000, "default": 2000 },
     "ECKO_TTS_CACHE_DIR": { "type": "string" },
     "ECKO_TTS_CACHE_MAX_BYTES": { "type": ["string", "integer"], "minimum": 1 },
     "ECKO_TTS_CACHE_MAX_TEXT_CHARS": { "type": ["string", "integer"], "minimum": 1 },

@@ -28,7 +28,8 @@ final class StatusBarController: NSObject {
         panel.isVisible ? close() : open()
     }
 
-    private func open() {
+    func open() {
+        if panel.isVisible { return }
         guard let button = statusItem.button, let window = button.window else { return }
         model.opened()
         panel.show(below: window.convertToScreen(button.convert(button.bounds, to: nil)))

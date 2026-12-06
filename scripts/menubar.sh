@@ -13,6 +13,7 @@ DOMAIN="gui/$UID"
 LEGACY_LABEL="com.echo.menu"
 LEGACY_PLIST_PATH="$HOME/Library/LaunchAgents/${LEGACY_LABEL}.plist"
 LEGACY_APP_DIR="$HOME/Library/Application Support/echo/EchoMenu.app"
+LSREGISTER="${ECKO_LSREGISTER_BIN:-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister}"
 
 usage() {
   echo "Usage: $(basename "$0") install|uninstall|status" >&2
@@ -71,6 +72,7 @@ cmd_install() {
   <key>CFBundleDisplayName</key><string>Ecko</string>
   <key>CFBundleExecutable</key><string>EckoMenu</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleShortVersionString</key><string>${v:-0.0.0}</string>
   <key>CFBundleVersion</key><string>${v:-0.0.0}</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -82,14 +84,14 @@ PLIST
   name="$(bash "$SCRIPT_DIR/cli-shim.sh" name)"
   resources="$APP_DIR/Contents/Resources"
   mkdir -p "$resources/bin"
+  cp "$PACKAGE_DIR/Resources/AppIcon.icns" "$resources/AppIcon.icns"
   cp "$SCRIPT_DIR/cli-shim.sh" "$resources/cli-shim.sh"
   printf '%s\n' "$name" >"$resources/cli-name"
   printf '%s\n' "$ROOT" >"$resources/ecko-source"
   printf '#!/bin/bash\nexec %q "$@"\n' "$ROOT/cli/agent-echo" >"$resources/bin/$name"
   chmod 755 "$resources/cli-shim.sh" "$resources/bin/$name"
-  codesign --force --sign - "$APP_DIR" >/dev/null 2>&1 || {
-    echo "codesign failed; the app is installed unsigned." >&2
-  }
+  codesign --force --sign - "$APP_DIR"
+  "$LSREGISTER" -f "$APP_DIR"
 
   mkdir -p "$(dirname "$PLIST_PATH")"
   cat >"$PLIST_PATH" <<PLIST
@@ -118,6 +120,7 @@ cmd_uninstall() {
     launchctl bootout "$DOMAIN/$LABEL" >/dev/null 2>&1 || true
   fi
   rm -f "$PLIST_PATH"
+  if [ -d "$APP_DIR" ]; then "$LSREGISTER" -u "$APP_DIR" || true; fi
   rm -rf "$APP_DIR"
   bash "$SCRIPT_DIR/cli-shim.sh" prune || true
   echo "OK menu bar app removed"
