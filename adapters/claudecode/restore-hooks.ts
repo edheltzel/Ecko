@@ -6,6 +6,17 @@ import { chmodSync, copyFileSync, readFileSync, realpathSync, renameSync, statSy
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations } from "@ecko/shared/extension.ts";
+const ADAPTER_HOOK_RE = /\/adapters\/claudecode\/hooks\/[^/]+\.hook\.ts$/;
+if (process.argv.includes("--remove")) {
+  removeRegistrations({
+    check: process.argv.includes("--check"),
+    files: [{ path: process.env.PAI_SETTINGS_PATH || join(homedir(), ".claude/settings.json"), update: jsonRegistrationRemoval((doc) => {
+      pruneHookCommands(doc, (command) => typeof command === "string" && (ADAPTER_HOOK_RE.test(command) || command === join(homedir(), ".claude/hooks/VoiceCompletion.hook.ts")));
+    }) }],
+  });
+}
+
 
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
 const SETTINGS_PATH = process.env.PAI_SETTINGS_PATH || join(homedir(), ".claude/settings.json");
@@ -51,7 +62,6 @@ const log: string[] = [];
 // canonical hook spelled through a symlinked repo path is normalized in place rather than
 // pruned and re-added. The unmanaged ~/.claude/hooks/VoiceCompletion.hook.ts doesn't match
 // this pattern; step 3 replaces it in place instead.
-const ADAPTER_HOOK_RE = /\/adapters\/claudecode\/hooks\/[^/]+\.hook\.ts$/;
 const REAL_HOOKS_DIR = realpathSync(REPO_HOOKS_DIR);
 for (const [event, entries] of Object.entries(settings.hooks)) {
   if (!Array.isArray(entries)) continue;

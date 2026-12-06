@@ -68,6 +68,22 @@ A conforming registration:
    exiting 0 when current and 3 when changes are pending (machine-checkable).
 5. **Edits through symlinks** - if the host config may be a symlink (e.g. into a dotfiles
    repo), write by atomically replacing the resolved real file, never the symlink itself.
+6. **Supports `--remove`** - removes only registrations matched by the same ownership rules,
+   including stale and pre-rename Echo variants. Foreign entries and foreign occupants of owned
+   names remain untouched. `--remove --check` exits 0 when absent, 3 when removal is pending,
+   and 2 when the config cannot be safely edited; it never writes. Repeated removal is a no-op.
+
+`cli/ecko uninstall` uses `install.sh --list-installed` to discover registrations, including
+skill-only and command-only leftovers, and delegates to each catalog reconciler's `--remove`
+mode. Every selected reconciler is preflighted before any removal. A failure keeps the daemon
+and payload installed and exits non-zero; retry after correcting the reported config.
+`--keep-registrations` preserves host registrations instead. Shared removal primitives are
+exported through `@ecko/shared/extension.ts`; no host logic belongs in `core/`.
+OpenCode removal checks every global config layer, including shadowed plugin entries; JSONC
+entries with comments require manual removal rather than losing those comments.
+Project-local registrations outside the installer's selected Codex hooks file are not searched
+across repositories; run that adapter's `--remove` from each such project, or select its hooks
+file explicitly. User-authored persona settings and manually installed Claude plugins stay.
 
 Existing implementations to copy: `adapters/claudecode/restore-hooks.ts` (hook entries in
 `~/.claude/settings.json`) and `adapters/claudecode/reconcile-commands.ts` (the

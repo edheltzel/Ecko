@@ -52,7 +52,7 @@ cli/ecko menubar install|uninstall|status   # Swift menu bar app (LaunchAgent co
 cli/ecko cli install|uninstall|status       # link the `ecko` command onto PATH (scripts/cli-shim.sh; the app's menu item runs the same script)
 cli/ecko voice <name> <edge-tts-voice-id>   # fallback persona for any harness without its own → ~/.config/ecko/config.json
 cli/ecko update [--check]    # re-stage payload + reload
-cli/ecko uninstall [--check]
+cli/ecko uninstall [--check] [--keep-registrations]
 
 # Underlying scripts (cli/ecko delegates to these)
 bash scripts/install.sh --adapter none        # or claudecode|jcode|grok|pi|omp|mcp
@@ -236,7 +236,7 @@ Essentials below; full layout in [ARCHITECTURE.md](ARCHITECTURE.md).
 - Do not read the daemon's files from an adapter - no `core/voices.json`, no `core/` path of any kind. The daemon may run from another clone or another `VOICES_PATH`, so its own answer is the only correct one: `GET /voices` for configured persona keys. Adapters may import `shared/`, never `core/`.
 - Do not duplicate a `core/` invariant into `shared/` with a "keep in sync" note. `shared/` sits below both, so a rule both sides enforce (e.g. the edge-tts voice grammar in `shared/edge-voice.ts`) lives there once and `core/` imports it.
 - Do not point a test at the running daemon or its state files. Start an isolated instance (`tests/e2e-adapters.sh`) and prove the target before sending anything.
-- Do not register adapter paths append-only. Every adapter ships an idempotent reconcile-and-prune registration - set the canonical path, remove stale variants, edit through symlinks, support `--check` (contract: [docs/adapters.md](docs/adapters.md), #77).
+- Do not register adapter paths append-only. Every adapter ships an idempotent reconcile-and-prune registration with `--remove` and `--check` - set the canonical path, remove only owned registrations (including legacy Echo variants), preserve foreign entries, and edit config through symlinks. Uninstall inventories installed adapters before removing their registrations; `--keep-registrations` opts out (contract: [docs/adapters.md](docs/adapters.md), #77).
 - Do not invent a second plugin loader beside the as-built adapter packages. New harnesses and features register through [`shared/extension.ts`](shared/extension.ts) (`HARNESSES`, `registerEckoMute`, `registerEckoMode`, `registerEckoVoice`) and the existing reconciler + `/notify` seams. `core/` stays host-neutral.
 - Do not call `server.stop()` from a test file's `afterAll`. `export const server` in `core/server.ts` is a singleton cached across every test file (Bun module cache); stopping it from one file tears it down for siblings that fetch it - the source of the #47 flake (`port 0` / connection refused, nondeterministic with file order). The ephemeral `PORT=0` server is reclaimed on `bun test` process exit.
 - Open the menu bar config from the locally resolved path as a regular document in a text editor. Never open a daemon-reported config path through Launch Services.

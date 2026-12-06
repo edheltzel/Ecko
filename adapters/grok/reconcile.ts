@@ -34,6 +34,7 @@ import {
   planLegacySkillPrunes,
   planOwnedSymlink,
 } from "@ecko/shared/owned-symlink.ts";
+import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations, skillRemovalPlans } from "@ecko/shared/extension.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -109,6 +110,20 @@ function looksLikeEckoGrokHook(text: string): boolean {
 }
 
 const hooksDir = resolveHooksDir();
+if (process.argv.includes("--remove")) {
+  removeRegistrations({
+    check: CHECK_ONLY,
+    files: [OWNED_FILENAME, LEGACY_FILENAME].map((name) => ({ path: join(hooksDir, name), update: (text: string) => {
+      if (!looksLikeEckoGrokHook(text)) return text;
+      const output = jsonRegistrationRemoval((doc) => {
+        pruneHookCommands(doc, (command) => typeof command === "string" && looksLikeEckoGrokHook(command));
+        if (doc.hooks && Object.keys(doc.hooks).length === 0) delete doc.hooks;
+      })(text);
+      return Object.keys(JSON.parse(output)).length === 0 ? null : output;
+    } })),
+    links: skillRemovalPlans(skillsDir(), "grok"),
+  });
+}
 const ownedPath = join(hooksDir, OWNED_FILENAME);
 const canonical = canonicalHookPath();
 const desired = desiredDocument(canonical);

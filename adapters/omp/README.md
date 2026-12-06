@@ -100,6 +100,14 @@ a single `ecko-voice` symlink in `~/.omp/agent/extensions/` pointing at this ada
 (idempotent, `--check`-aware, per the #77 reconcile-and-prune contract). It **migrates** an
 existing Ecko `ecko-voice` link off the pre-split shared `adapters/pi/` onto `adapters/omp/`.
 
+## Uninstall
+
+`cli/ecko uninstall` removes the owned extension link. For adapter-only removal, run
+`bun adapters/omp/reconcile.ts --remove`; add `--check` to preview (0 absent, 3 pending,
+2 unsafe config). Owned stale, pre-split Pi, and legacy Echo links are removed. Foreign
+occupants and other extension names remain. The full uninstall accepts
+`--keep-registrations`.
+
 ## Scope
 
 The lifecycle, native-config persona override, and registration are in place. The remaining

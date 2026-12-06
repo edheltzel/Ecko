@@ -3,13 +3,26 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyLegacySymlinkPrune, legacyLinkLog, planLegacySymlinkPrune } from "@ecko/shared/owned-symlink.ts";
+import { removeRegistrations } from "@ecko/shared/extension.ts";
+if (process.argv.includes("--remove")) {
+  const directory = process.env.ECKO_CLAUDE_COMMANDS_DIR?.trim() || join(homedir(), ".claude/commands");
+  const names = ["ecko-voice.md", "ecko-mute.md", "ecko-mode.md"];
+  removeRegistrations({
+    check: process.argv.includes("--check"),
+    links: names.flatMap((name) => [name, name.replace(/^ecko-/, "echo-")]).map((name) => {
+      const destination = join(directory, name);
+      return planLegacySymlinkPrune(destination, (target) => name.startsWith("echo-")
+        ? resolve(directory, target).endsWith(join("adapters", "claudecode", "commands", name))
+        : isEckoOwnedLink(destination, target, name, resolveLink(destination, target)));
+    }),
+  });
+}
+
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
 const SOURCE_DIR = join(ADAPTER_DIR, "commands");
 const COMMANDS_DIR = process.env.ECKO_CLAUDE_COMMANDS_DIR?.trim() || join(homedir(), ".claude/commands");
-const ADAPTER_PACKAGES = new Set(["@ecko/claudecode-adapter", "@echo/claudecode-adapter"]);
-
 type Operation = {
   destination: string;
   filename: string;
@@ -39,11 +52,12 @@ function hasEckoCommandSpelling(destination: string, target: string, filename: s
 }
 
 function isEckoOwnedLink(destination: string, target: string, filename: string, real: string | null): boolean {
+    if (real !== null && real === realpathSync(join(dirname(fileURLToPath(import.meta.url)), "commands", filename))) return true;
   if (!hasEckoCommandSpelling(destination, target, filename)) return false;
   if (real === null) return true;
   try {
     const pkg = JSON.parse(readFileSync(join(dirname(dirname(real)), "package.json"), "utf8")) as { name?: unknown };
-    return typeof pkg.name === "string" && ADAPTER_PACKAGES.has(pkg.name);
+    return typeof pkg.name === "string" && ["@ecko/claudecode-adapter", "@echo/claudecode-adapter"].includes(pkg.name);
   } catch {
     return false;
   }

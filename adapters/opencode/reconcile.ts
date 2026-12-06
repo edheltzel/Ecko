@@ -23,6 +23,7 @@ import {
   planOwnedSymlink,
 } from "@ecko/shared/owned-symlink.ts";
 import { openCodeGlobalConfigPaths, resolveOpenCodePluginsDir } from "./config-path.ts";
+import { jsonRegistrationRemoval, removeRegistrations, registrationLinkRemoval } from "@ecko/shared/extension.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -60,6 +61,7 @@ function commandLink(filename: "ecko-mute.md" | "ecko-mode.md") {
   };
 }
 
+removeIfRequested(CHECK_ONLY, ECKO_PLUGIN_RE, commandsDir, eckoPluginSpec);
 const links = [
   {
     filename: "ecko-voice.ts",
@@ -167,3 +169,21 @@ for (const plan of legacyLinks) applyLegacySymlinkPrune(plan);
 for (const { plan } of links) applyOwnedSymlink(plan);
 log.push(`OpenCode registration ${changed ? "updated" : "already current"}`);
 console.log(log.join("\n"));
+
+
+function removeIfRequested(check: boolean, pluginPattern: RegExp, directory: () => string, pluginSpec: (entry: unknown) => string | null): void {
+  if (!process.argv.includes("--remove")) return;
+  removeRegistrations({
+    check,
+    links: [
+      ...["ecko-voice.ts", "echo-voice.ts"].map((name) => registrationLinkRemoval(join(resolveOpenCodePluginsDir(), name), sourceOf("plugin.ts"), (target) => pluginPattern.test(target))),
+      ...["ecko-mute.md", "ecko-mode.md", "echo-mute.md", "echo-mode.md"].map((name) => registrationLinkRemoval(join(directory(), name), join(ADAPTER_DIR, "commands", name), (target) => target.endsWith(`/adapters/opencode/commands/${name}`) || target === `adapters/opencode/commands/${name}`)),
+    ],
+    files: openCodeGlobalConfigPaths().map((path) => ({ path, update: (text: string) => {
+      if (!text.trim()) return text;
+      const parsed = JSON5.parse(text) as Record<string, unknown>;
+      if (!Array.isArray(parsed?.plugin) || !parsed.plugin.some((entry) => pluginSpec(entry) !== null)) return text;
+      return jsonRegistrationRemoval((doc) => { doc.plugin = doc.plugin.filter((entry: unknown) => pluginSpec(entry) === null); })(text);
+    } })),
+  });
+}

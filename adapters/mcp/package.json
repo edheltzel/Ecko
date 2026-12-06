@@ -5,6 +5,7 @@
   "type": "module",
   "keywords": ["mcp", "claude-code", "voice", "stt", "adapter"],
   "dependencies": {
-    "@ecko/converse": "workspace:*"
+    "@ecko/converse": "workspace:*",
+    "@ecko/shared": "workspace:*"
   }
 }

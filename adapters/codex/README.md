@@ -50,3 +50,12 @@ Other hooks are preserved.
 | `CODEX_HOME` | Codex home (default `~/.codex`) when no project hooks file exists |
 
 Never point tests at the operator's real `~/.codex/hooks.json` without a scratch file.
+
+## Uninstall
+
+`cli/ecko uninstall` removes the selected hooks and mute/mode skill links. For adapter-only
+removal, run `bun adapters/codex/reconcile.ts --remove`; add `--check` to preview (0 absent,
+3 pending, 2 unsafe config). Selection follows the same project/global rules as installation;
+run from another project or use `ECKO_CODEX_HOOKS_FILE` for its local hooks. Foreign hooks
+and skill occupants remain; owned stale and legacy Echo entries are removed. Config
+symlinks are preserved. The full uninstall accepts `--keep-registrations`.

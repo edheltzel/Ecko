@@ -18,6 +18,7 @@ import { chmodSync, copyFileSync, existsSync, readFileSync, realpathSync, rename
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { jsonRegistrationRemoval, removeRegistrations } from "@ecko/shared/extension.ts";
 
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
 const SERVER_ENTRY = join(ADAPTER_DIR, "server.ts");
@@ -69,12 +70,12 @@ function loadConfig(): ClaudeConfig {
 }
 
 function entryTargets(entry: McpServerEntry): string[] {
-  return (entry.args ?? []).filter((arg): arg is string => typeof arg === "string");
+  return Array.isArray(entry.args) ? entry.args.filter((arg): arg is string => typeof arg === "string") : [];
 }
 
 /** True when this entry is one of ours (any clone), rather than a foreign server. */
-function looksLikeEckoAdapter(entry: McpServerEntry): boolean {
-  return entryTargets(entry).some((arg) => ECKO_MCP_ENTRY_RE.test(arg));
+function looksLikeEckoAdapter(entry: unknown): boolean {
+  return entry !== null && typeof entry === "object" && entryTargets(entry as McpServerEntry).some((arg) => ECKO_MCP_ENTRY_RE.test(arg));
 }
 
 function resolveOrKeep(path: string): string {
@@ -85,6 +86,17 @@ function resolveOrKeep(path: string): string {
   }
 }
 
+if (process.argv.includes("--remove")) {
+  removeRegistrations({
+    check: CHECK_ONLY,
+    files: [{ path: CONFIG_PATH, update: jsonRegistrationRemoval((doc) => {
+      if (!doc.mcpServers || typeof doc.mcpServers !== "object" || Array.isArray(doc.mcpServers)) return;
+      for (const [name, entry] of Object.entries(doc.mcpServers)) {
+        if (entry && typeof entry === "object" && looksLikeEckoAdapter(entry)) delete doc.mcpServers[name];
+      }
+    }) }],
+  });
+}
 const canonical = canonicalEntryPath();
 const config = loadConfig();
 const servers: Record<string, McpServerEntry> = { ...(config.mcpServers ?? {}) };
