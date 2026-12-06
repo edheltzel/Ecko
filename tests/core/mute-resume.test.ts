@@ -25,6 +25,17 @@ function expireNow(): void {
 }
 
 describe("snooze over a standing mute", () => {
+  test.each(["tts", "mic", "all"] as const)("a %s snooze preserves a standing mute of the same scope", (scope) => {
+    const standing = setMuteState(true, undefined, path, scope);
+    const snoozed = setMuteState(true, 30, path, scope);
+    expect(snoozed.scope).toBe(scope);
+    expect(snoozed.resume).toBe(scope);
+    const extended = setMuteUntil(new Date(Date.now() + 60 * 60_000).toISOString(), path, scope);
+    expect(extended.resume).toBe(scope);
+    expireNow();
+    expect(readMuteState(path)).toEqual(standing);
+  });
+
   test("a mic mute survives a 30-minute snooze", () => {
     setMuteState(true, undefined, path, "mic");
     const snoozed = setMuteState(true, 30, path, "all");
