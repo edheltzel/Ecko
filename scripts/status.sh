@@ -158,8 +158,11 @@ mcp_config="$(ecko_path_value ECKO_MCP_CONFIG_PATH "$HOME/.claude.json")"
 opencode_dir="$(ecko_path_value XDG_CONFIG_HOME "$HOME/.config")/opencode"
 
 opencode_registered() {
-  local config
-  [ -L "$opencode_plugins/ecko-voice.ts" ] && return 0
+  local config entry commands
+  commands="$(ecko_path_value ECKO_OPENCODE_COMMANDS_DIR "$opencode_dir/commands")"
+  for entry in "$opencode_plugins"/ec[kh]o-voice.ts "$commands"/ec[kh]o-mute.md "$commands"/ec[kh]o-mode.md; do
+    [ -L "$entry" ] && return 0
+  done
   for config in "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/config.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/opencode.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/opencode.jsonc")"; do
     [ -f "$config" ] && grep -qE 'adapters/opencode/plugin\.ts"' "$config" && return 0
   done
@@ -167,6 +170,15 @@ opencode_registered() {
 }
 
 reg() { [ -f "$1" ] && grep -qE "$2" "$1"; }
+
+grok_registered() {
+  local hook
+  for hook in "$grok_hooks/ecko-voice.json" "$grok_hooks/echo-voice.json"; do
+    if [ -L "$hook" ] && [ ! -e "$hook" ]; then return 0; fi
+    reg "$hook" 'adapters/grok/hook\.ts' && return 0
+  done
+  return 1
+}
 
 jcode_registered=0
 if [ -f "$jcode_config" ]; then
@@ -184,9 +196,9 @@ fi
 
 harness "Claude"  "$(reg "$claude_settings" '"[^"]*/adapters/claudecode/hooks/[^/"]+\.hook\.ts"' && echo 1 || echo 0)" "$claude_settings"
 harness "Pi"      "$(reg "$pi_settings" '"([^":]*/)?adapters/pi/?"' && echo 1 || echo 0)" "$pi_settings"
-harness "omp"     "$([ -L "$omp_ext/ecko-voice" ] && echo 1 || echo 0)" "$omp_ext"
+harness "omp"     "$(if [ -L "$omp_ext/ecko-voice" ] || [ -L "$omp_ext/echo-voice" ]; then echo 1; else echo 0; fi)" "$omp_ext"
 harness "Jcode"   "$jcode_registered" "$jcode_config"
-harness "Grok"    "$(reg "$grok_hooks/ecko-voice.json" 'adapters/grok/hook\.ts' && echo 1 || echo 0)" "$grok_hooks"
+harness "Grok"    "$(grok_registered && echo 1 || echo 0)" "$grok_hooks"
 harness "Codex"   "$(reg "$codex_hooks" 'adapters/codex/hook\.ts' && echo 1 || echo 0)" "$codex_hooks"
 harness "OpenCode" "$(opencode_registered && echo 1 || echo 0)" "$opencode_plugins"
 harness "Empryo"  "$(reg "$empryo_hooks" 'adapters/empryo/hook\.ts' && echo 1 || echo 0)" "$empryo_hooks"

@@ -268,5 +268,29 @@ for (const value of ["padded", "", " \t "]) {
   });
 }
 
+for (const fixture of [
+  { adapter: "omp", label: "omp", path: ".omp/agent/extensions/echo-voice", marker: "adapters/omp", link: true },
+  { adapter: "opencode", label: "OpenCode", path: ".config/opencode/plugins/echo-voice.ts", marker: "adapters/opencode/plugin.ts", link: true },
+  { adapter: "opencode", label: "OpenCode", path: ".config/opencode/commands/echo-mute.md", marker: "adapters/opencode/commands/ecko-mute.md", link: true },
+  { adapter: "grok", label: "Grok", path: ".grok/hooks/echo-voice.json", marker: "adapters/grok/hook.ts", link: false },
+  { adapter: "grok", label: "Grok", path: ".grok/hooks/echo-voice.json", marker: "adapters/grok/hook.ts", link: true },
+]) {
+  test(`status matches discovery for legacy ${fixture.path} (symlink: ${fixture.link})`, () => {
+    const { home, run } = sandbox();
+    const artifact = join(home, fixture.path);
+    mkdirSync(dirname(artifact), { recursive: true });
+    if (fixture.link) symlinkSync(`/old/clone/${fixture.marker}`, artifact);
+    else put(artifact, JSON.stringify({ hooks: [{ command: `bun /old/clone/${fixture.marker}` }] }));
+    expect(run(["bash", join(repo, "scripts/install.sh"), "--list-installed"]).out.split("\n")).toContain(fixture.adapter);
+    expect(run(["bash", join(repo, "scripts/status.sh")]).out).toMatch(new RegExp(`${fixture.label} +registered`));
+  });
+}
+
+test("status ignores foreign legacy Grok JSON", () => {
+  const { home, run } = sandbox();
+  put(join(home, ".grok/hooks/echo-voice.json"), '{"command":"foreign-hook"}');
+  expect(run(["bash", join(repo, "scripts/status.sh")]).out).toMatch(/Grok +not registered/);
+});
+
 
 
