@@ -913,7 +913,7 @@ exit 0
     }
   });
 
-  test("migrates an Echo install: com.echo and com.echo.menu quarantined, config copied, state carried, old dir removed", async () => {
+  test("migrates an Echo install: com.echo and com.echo.menu quarantined, config copied, state carried, configured resources kept", async () => {
     const root = mkdtempSync(join(tmpdir(), "ecko-install-echo-migration-"));
     try {
       const home = join(root, "home");
@@ -930,7 +930,10 @@ exit 0
       writeFileSync(join(launchAgents, "com.echo.menu.plist"), "legacy-echo-menu");
       writeFileSync(join(oldSupport, "mute.json"), '{"muted":true}');
       writeFileSync(join(oldSupport, "mode.json"), '{"mode":"sounds"}');
-      writeFileSync(join(home, ".config/echo/config.json"), '{"ECHO_VOICE_TITLE":"Kept"}');
+      const voicesPath = join(oldSupport, "voices.json");
+      const config = JSON.stringify({ ECHO_VOICE_TITLE: "Kept", VOICES_PATH: voicesPath });
+      writeFileSync(voicesPath, '{"voices":[]}');
+      writeFileSync(join(home, ".config/echo/config.json"), config);
       writeFileSync(join(state, "echo-loaded"), "1");
       writeFileSync(join(state, "echo-menu-loaded"), "1");
       const built = join(root, "built");
@@ -974,18 +977,46 @@ exit 0
       expect(agents.some((name) => name.startsWith("com.echo.plist.migrated-"))).toBe(true);
       expect(agents.some((name) => name.startsWith("com.echo.menu.plist.migrated-"))).toBe(true);
 
-      expect(readFileSync(join(home, ".config/ecko/config.json"), "utf8")).toBe('{"ECHO_VOICE_TITLE":"Kept"}');
+      expect(readFileSync(join(home, ".config/ecko/config.json"), "utf8")).toBe(config);
       expect(existsSync(join(home, ".config/echo/config.json"))).toBe(true);
 
       expect(readFileSync(join(newSupport, "mute.json"), "utf8")).toBe('{"muted":true}');
       expect(readFileSync(join(newSupport, "mode.json"), "utf8")).toBe('{"mode":"sounds"}');
       expect(existsSync(join(newSupport, "payload/current"))).toBe(true);
       expect(existsSync(join(newSupport, "Ecko.app/Contents/MacOS/EckoMenu"))).toBe(true);
-      expect(existsSync(oldSupport)).toBe(false);
+      expect(existsSync(voicesPath)).toBe(true);
+      expect(readFileSync(voicesPath, "utf8")).toBe('{"voices":[]}');
 
       const log = readFileSync(launchctlLog, "utf8");
       expect(log.indexOf("unload")).toBeLessThan(log.lastIndexOf("load "));
       expect(result.stdout).toContain("Migrated com.echo com.echo.menu onto com.ecko");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, INSTALL_TIMEOUT_MS);
+
+  test("a failed first cutover rolls com.ecko back onto the Echo payload", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ecko-install-echo-rollback-"));
+    try {
+      const home = join(root, "home");
+      const bin = join(root, "bin");
+      const legacyPayload = join(home, "Library/Application Support/echo/payload/versions/0.13.3");
+      const current = join(home, "Library/Application Support/ecko/payload/current");
+      mkdirSync(join(legacyPayload, "core"), { recursive: true });
+      writeFileSync(join(legacyPayload, "core/server.ts"), "");
+      symlinkSync(legacyPayload, join(home, "Library/Application Support/echo/payload/current"));
+      mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
+      writeFileSync(join(home, "Library/LaunchAgents/com.echo.plist"), "legacy-echo");
+      mkdirSync(bin, { recursive: true });
+      writeExecutable(join(bin, "bun"), "#!/bin/bash\nexit 0\n");
+      writeExecutable(join(bin, "curl"), `#!/bin/bash\ncase "$(readlink ${JSON.stringify(current)})" in */echo/payload/*) exit 0 ;; esac\nexit 7\n`);
+      writeExecutable(join(bin, "lsof"), "#!/bin/bash\nexit 1\n");
+      writeExecutable(join(bin, "launchctl"), `#!/bin/bash\ncase "$1" in list) echo "111 0 com.ecko" ;; esac\nexit 0\n`);
+
+      const result = await runInstall(["--adapter", "none"], { HOME: home, PATH: `${bin}:/bin:/usr/bin:/usr/sbin:/sbin` });
+      expect(result.exitCode).toBe(1);
+      expect(realpathSync(current)).toBe(realpathSync(legacyPayload));
+      expect(result.stderr).toContain("Restored the payload that was running before this install");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

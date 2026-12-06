@@ -7,8 +7,8 @@ SERVICE_NAME="com.ecko"
 # the original PAI-named service; com.atlas.voicesystem is the prior "Atlas" name.
 LEGACY_SERVICE_NAMES=("com.pai.voice-server" "com.atlas.voicesystem" "com.echo")
 # Pre-rename Echo locations. The installer copies config and state across (the
-# config dir is kept), quarantines the com.echo.menu plist, and removes the old
-# application-support dir only after com.ecko answers /health.
+# config dir is kept), quarantines the com.echo.menu plist, and preserves the old
+# application-support dir for configured resources.
 LEGACY_MENU_LABEL="com.echo.menu"
 LEGACY_MENU_PLIST="$HOME/Library/LaunchAgents/${LEGACY_MENU_LABEL}.plist"
 LEGACY_CONFIG_DIR="$HOME/.config/echo"
@@ -180,7 +180,8 @@ stage_payload() {
   "staged_from": "$REPO_ROOT"
 }
 EOF
-  # Preserve whatever the daemon is running today as the rollback target. On a
+  # Preserve whatever the daemon is running today as the rollback target. A first
+  # Ecko install over Echo falls back to Echo's payload under the com.ecko label. On a
   # version bump the live dir is a different version and survives untouched; a
   # same-version re-stage (the `ecko update` path) would otherwise delete the only
   # working copy, so it is renamed aside instead of removed.
@@ -192,6 +193,8 @@ EOF
     rm -rf "$keep"
     mv "$ver_dir" "$keep"
     PAYLOAD_ROLLBACK="$keep"
+  elif [ -d "$LEGACY_SUPPORT_DIR/payload/current/core" ]; then
+    PAYLOAD_ROLLBACK="$(cd "$LEGACY_SUPPORT_DIR/payload/current" && pwd -P)"
   fi
 
   rm -rf "$ver_dir"
@@ -369,7 +372,7 @@ migrate_echo_config_dir() {
 # Runtime state (mute, output mode, banner, feedback) lives beside the payload.
 # Carry each file the new daemon has not written yet, so a snooze or a chosen
 # mode survives the rename. The old payload, staged source and menu app are not
-# state and stay behind until retire_legacy_support removes the old dir.
+# state and stay in the old directory.
 migrate_echo_state() {
   [ -d "$LEGACY_SUPPORT_DIR" ] || return 0
   local entry name
@@ -598,7 +601,7 @@ migrate_legacy_menu() {
 }
 
 # After com.ecko answers /health: re-point a command line tool link that resolves
-# into the old dir, remove the old dir (payload, staged source, EchoMenu.app),
+# into the old dir, preserve that directory for configured resource paths,
 # and bring the menu bar back as Ecko when Echo's was installed.
 retire_legacy_support() {
   if [ -d "$LEGACY_SUPPORT_DIR" ]; then
@@ -617,8 +620,7 @@ retire_legacy_support() {
         esac
         ;;
     esac
-    echo "> Removing the pre-rename Echo payload and app: $LEGACY_SUPPORT_DIR"
-    rm -rf "$LEGACY_SUPPORT_DIR"
+    echo "> Keeping pre-rename Echo files at $LEGACY_SUPPORT_DIR (configuration may still reference them)"
   fi
   if [ "$LEGACY_MENU_MIGRATED" -eq 1 ]; then
     echo "> Installing the Ecko menu bar app in place of Echo's"

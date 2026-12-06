@@ -461,6 +461,10 @@ at dead paths.
 
 ## Legacy services
 
+When upgrading from Echo to Ecko, the installer keeps `~/Library/Application Support/echo`
+in place. A config can still reference files there, such as a custom `VOICES_PATH`. Verify
+those paths before cleaning up the old directory.
+
 The installer migrates the old `com.pai.voice-server` and `com.atlas.voicesystem`
 LaunchAgents onto `com.ecko` (it unloads them and quarantines their plists as
 `~/Library/LaunchAgents/<label>.plist.migrated-<timestamp>`), then prints a summary of what it
@@ -470,4 +474,5 @@ warns that one is still loaded, rerun the installer.
 The legacy services are retired, not a rollback target: the quarantined plists are kept for
 reference only and must never be reloaded. To back out of Ecko itself, run `cli/ecko uninstall`
 (see [Uninstall](#uninstall)). A failed install or update already restores the previous Ecko
-payload on its own when the new one does not pass its health check.
+payload on its own when the new one does not pass its health check. A failed first upgrade
+from Echo runs Echo's payload under `com.ecko` instead.
