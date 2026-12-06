@@ -16,7 +16,7 @@ async function runInstall(args: string[], env: Record<string, string>) {
     // Set on the helper, not per call: every run through it is opted out of
     // managing the workspace links, so no test can relink the checkout's
     // node_modules mid-`bun test` by forgetting the flag.
-    env: { ECKO_SKIP_WORKSPACE_LINK: "1", ...env, PATH: env.PATH },
+    env: { ECKO_SKIP_WORKSPACE_LINK: "1", ECKO_LSREGISTER_BIN: "/usr/bin/true", ...env, PATH: env.PATH },
     stdout: "pipe",
     stderr: "pipe",
   });
