@@ -584,9 +584,12 @@ function waitForProcess(proc: ReturnType<typeof spawn>, label: string, timeoutMs
   return new Promise((resolve, reject) => {
     const signal = playbackSignal.getStore();
     let settled = false;
+    let cancelled = false;
+    const cancelledError = () => new Error(`${label} cancelled by the playback watchdog`);
     const cancel = () => {
+      cancelled = true;
       clearTimeout(timeout);
-      terminateProcess(proc, () => finish(new Error(`${label} cancelled by the playback watchdog`)));
+      terminateProcess(proc, () => finish(cancelledError()));
     };
     const finish = (error?: Error) => {
       if (settled) return;
@@ -604,7 +607,8 @@ function waitForProcess(proc: ReturnType<typeof spawn>, label: string, timeoutMs
 
     proc.on('error', (error) => finish(error));
     proc.on('exit', (code) => {
-      if (code === 0) finish();
+      if (cancelled) finish(cancelledError());
+      else if (code === 0) finish();
       else finish(new Error(`${label} exited with code ${code}`));
     });
     if (signal?.aborted) cancel();
@@ -823,9 +827,12 @@ function runEdgeProcess(
     const signal = playbackSignal.getStore();
     let settled = false;
     const command = edgeCommandLabel(phase);
+    let cancelled = false;
+    const cancelledDiagnostic = (): ProviderDiagnostic => ({ reason: 'cancelled', message: `${phase} cancelled by the playback watchdog` });
     const cancel = () => {
+      cancelled = true;
       clearTimeout(timeout);
-      terminateProcess(child, () => finish({ reason: 'cancelled', message: `${phase} cancelled by the playback watchdog` }, true));
+      terminateProcess(child, () => finish(cancelledDiagnostic(), true));
     };
     const finish = (diagnostic: ProviderDiagnostic, failed: boolean) => {
       if (settled) return;
@@ -853,7 +860,9 @@ function runEdgeProcess(
       finish({ reason: 'spawn-error', message: error.message }, true);
     });
     child.on('exit', (code, signal) => {
-      if ((code ?? 1) === 0) {
+      if (cancelled) {
+        finish({ ...cancelledDiagnostic(), exit_code: code, signal: signal ? String(signal) : null }, true);
+      } else if ((code ?? 1) === 0) {
         finish({ reason: 'ok', exit_code: code, signal: signal ? String(signal) : null }, false);
       } else {
         finish({ reason: 'nonzero-exit', message: `${phase} exited with code ${code}`, exit_code: code, signal: signal ? String(signal) : null }, true);
