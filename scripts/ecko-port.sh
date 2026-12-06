@@ -19,6 +19,15 @@
 ecko_env_value() {
   local key="$1" legacy="ECHO_${1#ECKO_}" value
   if [ "${!key+x}" = x ]; then value="${!key}"; else value="${!legacy-}"; fi
+  printf '%s' "${value:-${2-}}"
+}
+
+ecko_path_value() {
+  local key="$1" value
+  case "$key" in
+    ECKO_*) value="$(ecko_env_value "$key")" ;;
+    *) value="${!key-}" ;;
+  esac
   value="${value#"${value%%[![:space:]]*}"}"
   value="${value%"${value##*[![:space:]]}"}"
   printf '%s' "${value:-${2-}}"

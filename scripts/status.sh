@@ -143,10 +143,10 @@ claude_settings="${PAI_SETTINGS_PATH:-$HOME/.claude/settings.json}"
 pi_settings="${PI_SETTINGS_PATH:-$HOME/.pi/agent/settings.json}"
 omp_ext="${OMP_EXTENSIONS_DIR:-$HOME/.omp/agent/extensions}"
 jcode_config="${JCODE_CONFIG_PATH:-${JCODE_HOME:-$HOME/.jcode}/config.toml}"
-grok_hooks="$(ecko_env_value ECKO_GROK_HOOKS_DIR "${GROK_HOME:-$HOME/.grok}/hooks")"
-opencode_plugins="$(ecko_env_value ECKO_OPENCODE_PLUGINS_DIR "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins")"
-empryo_hooks="$(ecko_env_value ECKO_EMPRYO_HOOKS_FILE "$HOME/.empryo/hooks.json")"
-codex_hooks="$(ecko_env_value ECKO_CODEX_HOOKS_FILE)"
+grok_hooks="$(ecko_path_value ECKO_GROK_HOOKS_DIR "${GROK_HOME:-$HOME/.grok}/hooks")"
+opencode_plugins="$(ecko_path_value ECKO_OPENCODE_PLUGINS_DIR "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins")"
+empryo_hooks="$(ecko_path_value ECKO_EMPRYO_HOOKS_FILE "$HOME/.empryo/hooks.json")"
+codex_hooks="$(ecko_path_value ECKO_CODEX_HOOKS_FILE)"
 if [ -z "$codex_hooks" ]; then
   if [ -f "$PWD/.codex/hooks.json" ]; then
     codex_hooks="$PWD/.codex/hooks.json"
@@ -154,13 +154,13 @@ if [ -z "$codex_hooks" ]; then
     codex_hooks="${CODEX_HOME:-$HOME/.codex}/hooks.json"
   fi
 fi
-mcp_config="$(ecko_env_value ECKO_MCP_CONFIG_PATH "$HOME/.claude.json")"
+mcp_config="$(ecko_path_value ECKO_MCP_CONFIG_PATH "$HOME/.claude.json")"
 opencode_dir="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 
 opencode_registered() {
   local config
   [ -L "$opencode_plugins/ecko-voice.ts" ] && return 0
-  for config in "$(ecko_env_value ECKO_OPENCODE_CONFIG "$opencode_dir/config.json")" "$(ecko_env_value ECKO_OPENCODE_CONFIG "$opencode_dir/opencode.json")" "$(ecko_env_value ECKO_OPENCODE_CONFIG "$opencode_dir/opencode.jsonc")"; do
+  for config in "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/config.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/opencode.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/opencode.jsonc")"; do
     [ -f "$config" ] && grep -qE 'adapters/opencode/plugin\.ts"' "$config" && return 0
   done
   return 1

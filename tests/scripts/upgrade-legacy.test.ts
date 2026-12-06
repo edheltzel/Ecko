@@ -163,3 +163,18 @@ for (const adapter of ["codex", "empryo", "grok"]) {
     expect(existsSync(join(home, "selected/skills/ecko-mute"))).toBe(false);
   });
 }
+
+for (const selector of ["ECKO_CONFIG_FILE", "ECHO_CONFIG_FILE"]) {
+  test(`shell preserves the raw ${selector} path and environment values`, () => {
+    const { home, run } = sandbox();
+    const config = join(home, "selected/config.json");
+    put(config, '{"PORT":18764}');
+    const selected = `  ${config}  `;
+    const result = run(["bash", "-c", '. "$1"; printf "%s\\n%s\\n%s" "$(ecko_config_path)" "$ECKO_PORT" "$(ecko_env_value PORT)"', "bash", join(repo, "scripts/ecko-port.sh")], { [selector]: selected, PORT: " 18765 " });
+    expect(result.code).toBe(0);
+    expect(result.out).toBe(`${selected}\n 18765 \n 18765 `);
+    const ts = run([process.execPath, "-e", `import { eckoConfigPath } from ${JSON.stringify(join(repo, "shared/ecko-env.ts"))}; process.stdout.write(eckoConfigPath(process.env.HOME, process.env));`], { [selector]: selected });
+    expect(ts.out).toBe(selected);
+  });
+}
+
