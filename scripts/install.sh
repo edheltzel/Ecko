@@ -387,6 +387,7 @@ link_workspace() {
 migrate_echo_config_dir() {
   local current="$HOME/.config/ecko" entry name
   [ -d "$LEGACY_CONFIG_DIR" ] || return 0
+  bun run "$REPO_ROOT/scripts/migrate-config.ts" --check-destination
   mkdir -p "$current"
   for entry in "$LEGACY_CONFIG_DIR"/* "$LEGACY_CONFIG_DIR"/.[!.]* "$LEGACY_CONFIG_DIR"/..?*; do
     [ -e "$entry" ] || [ -L "$entry" ] || continue

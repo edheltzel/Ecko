@@ -30,6 +30,7 @@ const SECRET_KEY = "ELEVENLABS_API_KEY";
 
 const home = process.env.HOME ?? homedir();
 const configFile = migrationDestination(eckoConfigWritePath(home, process.env));
+if (process.argv.includes("--check-destination")) process.exit(0);
 const legacyPaths = legacyEckoEnvPaths(home).filter((path) => existsSync(path));
 
 // Ecko no longer reads PORT from any dotenv file, and these two locations are

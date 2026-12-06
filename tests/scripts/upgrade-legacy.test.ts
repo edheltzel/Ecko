@@ -367,5 +367,17 @@ test("installer rejects an unsafe migration destination before copying legacy st
   expect(existsSync(join(home, "Library/Application Support/ecko"))).toBe(false);
 });
 
+test("installer copies no legacy config file when the Ecko config.json points into Echo storage", () => {
+  const { home, run } = sandbox();
+  put(join(home, ".config/echo/config.json"), '{"ECHO_DEFAULT_TITLE":"Untouched"}');
+  put(join(home, ".config/echo/.env"), "ELEVENLABS_API_KEY=scratch-only\n");
+  mkdirSync(join(home, ".config/ecko"), { recursive: true });
+  symlinkSync(join(home, ".config/echo/config.json"), join(home, ".config/ecko/config.json"));
+  const result = run(["bash", join(repo, "scripts/install.sh"), "--adapter", "none"]);
+  expect(result.code).not.toBe(0);
+  expect(result.err).toMatch(/refus.*legacy Echo/i);
+  expect(readdirSync(join(home, ".config/ecko"))).toEqual(["config.json"]);
+});
+
 
 
