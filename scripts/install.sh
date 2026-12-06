@@ -7,8 +7,8 @@ SERVICE_NAME="com.ecko"
 # the original PAI-named service; com.atlas.voicesystem is the prior "Atlas" name.
 LEGACY_SERVICE_NAMES=("com.pai.voice-server" "com.atlas.voicesystem" "com.echo")
 # Pre-rename Echo locations. The installer copies config and state across (the
-# config dir is kept), quarantines the com.echo.menu plist, and removes the old
-# application-support dir only after com.ecko answers /health.
+# config dir is kept), quarantines the com.echo.menu plist, and preserves the old
+# application-support dir for configured resources.
 LEGACY_MENU_LABEL="com.echo.menu"
 LEGACY_MENU_PLIST="$HOME/Library/LaunchAgents/${LEGACY_MENU_LABEL}.plist"
 LEGACY_CONFIG_DIR="$HOME/.config/echo"
@@ -41,9 +41,9 @@ PAYLOAD_ROLLBACK=""
 # Legacy labels this run migrated, and where their plists were kept.
 MIGRATED_LEGACY=()
 MIGRATED_BACKUPS=()
-CLAUDE_SETTINGS="$HOME/.claude/settings.json"
+CLAUDE_SETTINGS="${PAI_SETTINGS_PATH:-$HOME/.claude/settings.json}"
 CLAUDE_COMMANDS_DIR="${ECKO_CLAUDE_COMMANDS_DIR:-$HOME/.claude/commands}"
-PI_SETTINGS="$HOME/.pi/agent/settings.json"
+PI_SETTINGS="${PI_SETTINGS_PATH:-$HOME/.pi/agent/settings.json}"
 CLAUDE_MCP_CONFIG="${ECKO_MCP_CONFIG_PATH:-$HOME/.claude.json}"
 JCODE_CONFIG="${JCODE_CONFIG_PATH:-${JCODE_HOME:-$HOME/.jcode}/config.toml}"
 # adapters/omp/reconcile.ts honors the same override, so detection and reconcile agree.
@@ -180,7 +180,8 @@ stage_payload() {
   "staged_from": "$REPO_ROOT"
 }
 EOF
-  # Preserve whatever the daemon is running today as the rollback target. On a
+  # Preserve whatever the daemon is running today as the rollback target. A first
+  # Ecko install over Echo falls back to Echo's payload under the com.ecko label. On a
   # version bump the live dir is a different version and survives untouched; a
   # same-version re-stage (the `ecko update` path) would otherwise delete the only
   # working copy, so it is renamed aside instead of removed.
@@ -192,6 +193,8 @@ EOF
     rm -rf "$keep"
     mv "$ver_dir" "$keep"
     PAYLOAD_ROLLBACK="$keep"
+  elif [ -d "$LEGACY_SUPPORT_DIR/payload/current/core" ]; then
+    PAYLOAD_ROLLBACK="$(cd "$LEGACY_SUPPORT_DIR/payload/current" && pwd -P)"
   fi
 
   rm -rf "$ver_dir"
@@ -228,22 +231,35 @@ discard_rollback_copy() {
   PAYLOAD_ROLLBACK=""
 }
 
-# Detection mirrors the reconcilers' matchers (a JSON string holding a hook command under
-# adapters/claudecode/hooks/, or a scheme-free packages entry ending in adapters/pi), so a
-# host config that merely mentions a similar substring is never touched by refresh-all.
+registration_removal_pending() {
+  local rc=0
+  bun "$REPO_ROOT/$1" --remove --check >/dev/null 2>&1 || rc=$?
+  [ "$rc" -ne 0 ]
+}
+
+owned_skill_installed() {
+  local entry directory="$1" host="$2"
+  for entry in "$directory"/ec[kh]o-mute "$directory"/ec[kh]o-mode; do
+    [ -L "$entry" ] || continue
+    command -v bun >/dev/null 2>&1 || return 0
+      registration_removal_pending "adapters/$host/reconcile.ts"
+      return $?
+    done
+  return 1
+}
+
 claudecode_installed() {
-  [ -f "$CLAUDE_SETTINGS" ] && grep -qE '"[^"]*/adapters/claudecode/hooks/[^/"]+\.hook\.ts"' "$CLAUDE_SETTINGS"
+  [ -f "$CLAUDE_SETTINGS" ] && grep -qE '"[^"]*/(adapters/claudecode/hooks/[^/"]+|\.claude/hooks/VoiceCompletion)\.hook\.ts"' "$CLAUDE_SETTINGS"
 }
 
 claudecode_commands_installed() {
-  local entry target
-  for entry in "$CLAUDE_COMMANDS_DIR"/ec[kh]o-voice.md "$CLAUDE_COMMANDS_DIR"/ec[kh]o-mute.md; do
+  local entry
+  for entry in "$CLAUDE_COMMANDS_DIR"/ec[kh]o-voice.md "$CLAUDE_COMMANDS_DIR"/ec[kh]o-mute.md "$CLAUDE_COMMANDS_DIR"/ec[kh]o-mode.md; do
     [ -L "$entry" ] || continue
-    target="$(readlink "$entry" 2>/dev/null || true)"
-    case "$target" in
-      */adapters/claudecode/commands/ec[kh]o-voice.md|*/adapters/claudecode/commands/ec[kh]o-mute.md) return 0 ;;
-    esac
-  done
+    command -v bun >/dev/null 2>&1 || return 0
+      registration_removal_pending "adapters/claudecode/reconcile-commands.ts"
+      return $?
+    done
   return 1
 }
 
@@ -268,6 +284,7 @@ jcode_installed() {
   if [ -L "$JCODE_CONFIG" ] && [ ! -e "$JCODE_CONFIG" ]; then
     return 0
   fi
+  owned_skill_installed "$(dirname "$JCODE_CONFIG")/skills" jcode && return 0
   [ -f "$JCODE_CONFIG" ] && grep -qE '^[[:space:]]*((turn_end|session_start)|hooks\.(turn_end|session_start)|hooks[[:space:]]*=).*adapters/jcode/hook\.ts' "$JCODE_CONFIG"
 }
 
@@ -282,31 +299,37 @@ grok_installed() {
     fi
     [ -f "$hook" ] && grep -qE 'adapters/grok/hook\.ts' "$hook" && return 0
   done
-  return 1
+  owned_skill_installed "${ECKO_GROK_SKILLS_DIR:-$(dirname "$GROK_HOOKS")/skills}" grok
 }
 
-# Codex hooks live in a single hooks.json (project .codex/hooks.json or ~/.codex/hooks.json).
-codex_hooks_file() {
+codex_hooks_files() {
   if [ -n "${ECKO_CODEX_HOOKS_FILE:-}" ]; then
     printf '%s\n' "$ECKO_CODEX_HOOKS_FILE"
     return 0
   fi
-  if [ -f "$REPO_ROOT/.codex/hooks.json" ]; then
-    printf '%s\n' "$REPO_ROOT/.codex/hooks.json"
-    return 0
-  fi
-  printf '%s\n' "${CODEX_HOME:-$HOME/.codex}/hooks.json"
+  printf '%s\n' "$PWD/.codex/hooks.json" "${CODEX_HOME:-$HOME/.codex}/hooks.json"
 }
 
 codex_installed() {
-  local f
-  f="$(codex_hooks_file)"
-  [ -f "$f" ] && grep -qE 'adapters/codex/hook\.ts' "$f"
+  local f skills
+  skills="${CODEX_HOME:-$HOME/.codex}/skills"
+  [ -n "${ECKO_CODEX_HOOKS_FILE:-}" ] && skills="$(dirname "$ECKO_CODEX_HOOKS_FILE")/skills"
+  owned_skill_installed "${ECKO_CODEX_SKILLS_DIR:-$skills}" codex && return 0
+  while IFS= read -r f; do
+    [ -f "$f" ] && grep -qE 'adapters/codex/hook\.ts' "$f" && return 0
+  done < <(codex_hooks_files)
+  return 1
 }
 
 opencode_installed() {
-  [ -L "$OPENCODE_PLUGINS/ecko-voice.ts" ] || [ -L "$OPENCODE_COMMANDS/ecko-mute.md" ] ||
-    [ -L "$OPENCODE_PLUGINS/echo-voice.ts" ] || [ -L "$OPENCODE_COMMANDS/echo-mute.md" ]
+  local entry config
+  for entry in "$OPENCODE_PLUGINS"/ec[kh]o-voice.ts "$OPENCODE_COMMANDS"/ec[kh]o-mute.md "$OPENCODE_COMMANDS"/ec[kh]o-mode.md; do
+    [ -L "$entry" ] && return 0
+  done
+  for config in "${ECKO_OPENCODE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/config.json}" "${ECKO_OPENCODE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json}" "${ECKO_OPENCODE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.jsonc}"; do
+    [ -f "$config" ] && grep -qE 'adapters/opencode/plugin\.ts"' "$config" && return 0
+  done
+  return 1
 }
 
 # Empryo hooks live in ~/.empryo/hooks.json (ECKO_EMPRYO_HOOKS_FILE overrides).
@@ -317,6 +340,7 @@ empryo_hooks_file() {
 empryo_installed() {
   local f
   f="$(empryo_hooks_file)"
+  owned_skill_installed "${ECKO_EMPRYO_SKILLS_DIR:-$(dirname "$f")/skills}" empryo && return 0
   [ -f "$f" ] && grep -qE 'adapters/empryo/hook\.ts' "$f"
 }
 
@@ -369,7 +393,7 @@ migrate_echo_config_dir() {
 # Runtime state (mute, output mode, banner, feedback) lives beside the payload.
 # Carry each file the new daemon has not written yet, so a snooze or a chosen
 # mode survives the rename. The old payload, staged source and menu app are not
-# state and stay behind until retire_legacy_support removes the old dir.
+# state and stay in the old directory.
 migrate_echo_state() {
   [ -d "$LEGACY_SUPPORT_DIR" ] || return 0
   local entry name
@@ -598,7 +622,7 @@ migrate_legacy_menu() {
 }
 
 # After com.ecko answers /health: re-point a command line tool link that resolves
-# into the old dir, remove the old dir (payload, staged source, EchoMenu.app),
+# into the old dir, preserve that directory for configured resource paths,
 # and bring the menu bar back as Ecko when Echo's was installed.
 retire_legacy_support() {
   if [ -d "$LEGACY_SUPPORT_DIR" ]; then
@@ -617,8 +641,7 @@ retire_legacy_support() {
         esac
         ;;
     esac
-    echo "> Removing the pre-rename Echo payload and app: $LEGACY_SUPPORT_DIR"
-    rm -rf "$LEGACY_SUPPORT_DIR"
+    echo "> Keeping pre-rename Echo files at $LEGACY_SUPPORT_DIR (configuration may still reference them)"
   fi
   if [ "$LEGACY_MENU_MIGRATED" -eq 1 ]; then
     echo "> Installing the Ecko menu bar app in place of Echo's"

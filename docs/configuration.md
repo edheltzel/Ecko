@@ -130,6 +130,7 @@ at runtime; invalid values use the defaults below.
 | Voice policy | ECKO_VOICE_ENABLED, ECKO_VOICE_GREET_ON_START, ECKO_VOICE_SPEAK_COMPLETIONS, ECKO_VOICE_SUPPRESS, ECKO_VOICE_SUPPRESS_SUBAGENTS, ECKO_VOICE_SUPPRESS_CHILD_TABS, ECKO_AUTOMATION_ENV, ECKO_TERMINAL_NOTIFICATIONS, ECKO_DEFAULT_TITLE | Voice and genuine harness startup lines are enabled by default; subagent voice is suppressed by default; automation silence defaults to NO_MISTAKES_GATE; terminal notifications default off; title defaults to Voice Notification |
 | Edge TTS | ECKO_EDGETTS_TIMEOUT_MS, ECKO_EDGETTS_TIMEOUT_MAX_MS, ECKO_EDGETTS_TIMEOUT_PER_CHAR_MS, ECKO_EDGETTS_HEALTH_TIMEOUT_MS, ECKO_EDGETTS_SYNTH_RETRIES, ECKO_EDGETTS_SYNTH_BACKOFF_MS, ECKO_CIRCUIT_BREAKER_THRESHOLD | 15000, 60000, 20, 3000, 1, 250, 2; floors are in reliability.md |
 | Queue | ECKO_PLAY_QUEUE_MAX_DEPTH, ECKO_PLAY_QUEUE_AGE_CAP_MS, ECKO_PLAY_QUEUE_PLAYER_TIMEOUT_MS, ECKO_AUDIO_PROCESS_TIMEOUT_MS, ECKO_NOTIFICATION_PROCESS_TIMEOUT_MS | 20, 300000, 120000, 60000, 10000 |
+| Native banners | ECKO_VISUAL_ACK_TIMEOUT_MS | 2000 ms; 200-10000 inclusive. A missing app ack falls back to AppleScript; absent, invalid, or out-of-range values use 2000 |
 | Cache | ECKO_TTS_CACHE_DIR, ECKO_TTS_CACHE_MAX_BYTES, ECKO_TTS_CACHE_MAX_TEXT_CHARS, ECKO_AUDIO_CACHE_DIR | User-owned Ecko cache directories; 20 MB and 80 characters for TTS cache limits |
 | Notification sounds | ECKO_SOUND_REQUEST, ECKO_SOUND_DONE, ECKO_SOUND_GENERIC | Audio files for the request, done, and generic sounds; unset uses Ecko's bundled sounds in core/sounds/. A file that fails to play falls back to a macOS system sound |
 | State and logs | ECKO_MUTE_STATE_PATH, ECKO_MODE_STATE_PATH, ECKO_BANNER_STATE_PATH, ECKO_FEEDBACK_STATE_PATH, ECKO_CAPTURE_STATE_PATH, ECKO_PLAYBACK_STATE_PATH, ECKO_AUDIO_LIFECYCLE_LOG, ECKO_AUDIO_LIFECYCLE_LOG_MAX_BYTES, ECKO_RESOLUTION_LOG, ECKO_RESOLUTION_LOG_MAX_BYTES, ECKO_VOICE_EVENTS_LOG | Existing platform-specific paths (the mode, banner, and feedback files sit beside mute.json); playback signal defaults to ~/.local/state/ecko/playback-state.json; log caps default to 1 MB |
@@ -146,7 +147,8 @@ Settings whose behavior is not obvious from the name:
 
 - **ECKO_OSASCRIPT_BIN** points the legacy macOS notification banner at a different executable,
   called with `-e <AppleScript>`. The smoke and e2e scripts and `bun test` point it at a no-op
-  so isolated test daemons never show a banner. Unset means `/usr/bin/osascript`.
+  so isolated test daemons never show a banner. Unset means `/usr/bin/osascript`. It is the
+  fallback when no native visual client can post; it does not override the app route.
 
 - **ECKO_AFPLAY_BIN** points macOS playback (synthesized speech clips and notification sounds) at a
   different executable, called with `-v <volume> <file>`. The smoke and e2e scripts point it at a

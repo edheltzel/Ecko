@@ -79,7 +79,9 @@ Maintenance:
                        --check is read-only and verifies that the plist and host
                        adapter paths still resolve - it does NOT detect a payload
                        staged from older source at the same version.
-  uninstall [--check]  Unload ${SERVICE_NAME} and remove its payload (logs + config kept).
+  uninstall [--check] [--keep-registrations]
+                        Remove host registrations, unload ${SERVICE_NAME}, and remove its payload.
+                        Logs + config kept. --keep-registrations skips host deregistration.
 
 Examples:
   cli/ecko mute 30m
@@ -325,6 +327,38 @@ cmd_doctor() {
         "See docs/dependencies.md; check ${LOG_PATH}"
     else
       doctor_row ok "providers" "configured TTS providers healthy"
+    fi
+  fi
+
+  if [[ "$health" =~ [^[:space:]] ]] && command -v bun >/dev/null 2>&1; then
+    local native_state native_reason native_detail native_recovery
+    IFS='|' read -r native_state native_reason < <(printf '%s' "$health" | bun -e '
+      try {
+        const health = await new Response(Bun.stdin.stream()).json();
+        const client = health.visual_client;
+        const authorization = client?.authorization;
+        const state = authorization === "denied" ? "denied" : client?.connected === true
+          ? authorization === "authorized" ? "authorized" : "waiting" : "absent";
+        const reasons = ["no-visual-client", "app-denied", "app-failed", "app-timeout", "app-disconnected", "app-expired"];
+        console.log(state + "|" + (reasons.includes(health.visual?.reason) ? health.visual.reason : ""));
+      } catch { console.log("unknown|"); }
+    ')
+    native_recovery="ecko menubar install"
+    case "$native_state" in
+      authorized) native_detail="connected, authorization authorized" ;;
+      waiting) native_detail="visual client connected; awaiting first acknowledgement" ;;
+      denied) native_detail="authorization denied; using AppleScript fallback" ;;
+      absent) native_detail="no visual client; using AppleScript fallback" ;;
+      *) native_detail="native client state unavailable; using AppleScript fallback" ;;
+    esac
+    if [ "$native_state" = denied ] || [ -d "$HOME/Library/Application Support/ecko/Ecko.app" ]; then
+      native_recovery="Open System Settings > Notifications > Ecko and allow banners; if the app is not running: ecko menubar install"
+    fi
+    [ -z "$native_reason" ] || native_detail="$native_detail; last fallback: $native_reason"
+    if [ "$native_state" = authorized ] && [ -z "$native_reason" ]; then
+      doctor_row ok "Native banners" "$native_detail"
+    else
+      doctor_row warn "Native banners" "$native_detail" "$native_recovery"
     fi
   fi
 

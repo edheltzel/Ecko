@@ -64,6 +64,9 @@ export type HarnessManifest = {
   /** Doctor heading when this harness is grouped under another host (MCP under Claude Code). */
   doctorGroup?: string;
 };
+export { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations, skillRemovalPlans } from "./registration-removal.ts";
+export { registrationLinkRemoval } from "./registration-removal.ts";
+
 
 export const HARNESSES: readonly HarnessManifest[] = [
   {

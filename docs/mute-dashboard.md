@@ -52,6 +52,19 @@ cli/ecko feedback on   # speech mode plays the notification sound before speakin
 
 Both are global and survive restarts. Voice ask and `cli/ecko replay` still speak in silent mode.
 
+With the menu bar app running and notifications allowed, banners show Ecko's name and icon.
+Allow **Ecko Notifications** when prompted; only alerts are requested, never sound. If permission
+is denied, the app is absent, or it fails to acknowledge within two seconds, the daemon uses the
+Script Editor banner instead. `cli/ecko doctor` reports **Native banners**, including the last
+fallback reason and how to recover. Check System Settings > Notifications > Ecko after a rebuild
+if banners stop appearing.
+
+Click an Ecko banner to focus the originating terminal app; a validated Herdr or tmux hint also
+selects its pane. Without a target, the Ecko panel opens. **Options > Open dashboard** opens the
+local control page. Terminal-owned toasts and Script Editor fallbacks do not gain these actions.
+A `posted` result means the system accepted the notification, not that you saw it: Focus and
+Notification Center settings can still hide banners.
+
 ## Menu bar
 
 ```bash

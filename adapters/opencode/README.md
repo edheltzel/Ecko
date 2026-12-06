@@ -74,3 +74,13 @@ of any of those names (exit 2). `--check`: 0 current, 3 pending, 2 fatal.
 | `XDG_CONFIG_HOME` | Base for all three when unset |
 
 Never point tests at the operator's real `~/.config/opencode`.
+
+## Uninstall
+
+`cli/ecko uninstall` removes owned plugin and command links. For adapter-only removal, run
+`bun adapters/opencode/reconcile.ts --remove`; add `--check` to preview (0 absent, 3 pending,
+2 unsafe config). Removal also prunes Ecko plugin entries from every global config layer,
+including shadowed entries, and removes legacy Echo links. Foreign entries and occupants
+remain, and config symlinks are preserved. JSONC entries with comments must be removed
+manually; removal fails before changing links rather than dropping comments. The full
+uninstall accepts `--keep-registrations`.

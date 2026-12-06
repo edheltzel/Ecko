@@ -46,3 +46,11 @@ the same shape as the other hosts:
 ```
 
 See [voice precedence and the global fallback](../../docs/voices.md#which-voice-a-harness-speaks).
+
+## Uninstall
+
+`cli/ecko uninstall` removes this adapter's hooks and mute/mode skill links. For adapter-only
+removal, run `bun adapters/empryo/reconcile.ts --remove`; add `--check` to preview (0 absent,
+3 pending, 2 unsafe config). Owned stale and legacy Echo entries are removed. Foreign hooks
+and skill occupants remain, and config symlinks are preserved. The full uninstall accepts
+`--keep-registrations`.

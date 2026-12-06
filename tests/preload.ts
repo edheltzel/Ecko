@@ -27,6 +27,8 @@ process.env.ECKO_FEEDBACK_STATE_PATH = join(scratch, "feedback.json");
 // a test run never puts a notification on the operator's screen. Banner
 // assertions compare against this value, which core captures at first import.
 process.env.ECKO_OSASCRIPT_BIN = "/usr/bin/true";
+process.env.ECKO_LSREGISTER_BIN = "/usr/bin/true";
+process.env.BUN_RUNTIME_TRANSPILER_CACHE_PATH = "0";
 // Every play-queue transition publishes playback state. Its default lives under
 // homedir(), which Bun reads once at startup, so the HOME pin below cannot
 // redirect it; pin the file itself.

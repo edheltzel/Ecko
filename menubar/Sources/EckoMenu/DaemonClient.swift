@@ -27,6 +27,7 @@ struct URLSessionTransport: DaemonTransport {
 enum StreamEvent: Sendable {
     case opened
     case state(Health)
+    case notify(NotifyEvent)
 }
 
 struct DaemonClient: Sendable {
@@ -53,8 +54,8 @@ struct DaemonClient: Sendable {
         return try? VoiceList.decode(data)
     }
 
-    func events() -> AsyncStream<StreamEvent> {
-        let request = DaemonSession.eventsRequest(port: port)
+    func events(visual: Bool = false) -> AsyncStream<StreamEvent> {
+        let request = DaemonSession.eventsRequest(port: port, visual: visual)
         return AsyncStream { continuation in
             let task = Task {
                 defer { continuation.finish() }
@@ -64,8 +65,12 @@ struct DaemonClient: Sendable {
                 var parser = ServerEventParser()
                 do {
                     for try await byte in bytes {
-                        if let event = parser.feed(byte), let health = DaemonSession.state(from: event) {
-                            continuation.yield(.state(health))
+                        if let event = parser.feed(byte) {
+                            if let health = DaemonSession.state(from: event) {
+                                continuation.yield(.state(health))
+                            } else if event.name == "notify", let notice = try? NotifyEvent.decode(Data(event.data.utf8)) {
+                                continuation.yield(.notify(notice))
+                            }
                         }
                     }
                 } catch {}

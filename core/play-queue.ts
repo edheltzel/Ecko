@@ -20,6 +20,9 @@
 // - Resilience (R6): player rejections are caught and reported; the consumer
 //   always advances. Callback failures are swallowed - reporting must never
 //   stall playback. When idle the consumer awaits a wake signal (no polling).
+// - Watchdog: a player that outlives `playerTimeoutMs` is aborted through its
+//   signal, and the next job waits up to `abortGraceMs` for it to settle so two
+//   lines never play at once.
 
 import { parseBoundedInt, resolveEckoEnv } from "./env";
 import { writePlaybackState } from "./playback-state";
@@ -35,12 +38,13 @@ export interface PlayJob<T> {
 }
 
 export interface PlayQueueOptions<T> {
-  player: (job: PlayJob<T>) => Promise<void>;
+  player: (job: PlayJob<T>, signal: AbortSignal) => Promise<void>;
   onDisposition?: (job: PlayJob<T>, disposition: QueueDropDisposition, reason: string) => void;
   onPlayerError?: (job: PlayJob<T>, error: unknown) => void;
   ageCapMs?: number;
   maxDepth?: number;
   playerTimeoutMs?: number;
+  abortGraceMs?: number;
   now?: () => number; // injectable clock for deterministic age-cap/liveness tests
 }
 
@@ -48,6 +52,7 @@ export class PlayQueue<T> {
   readonly ageCapMs: number;
   readonly maxDepth: number;
   readonly playerTimeoutMs: number;
+  readonly abortGraceMs: number;
 
   private readonly opts: PlayQueueOptions<T>;
   private readonly queue: PlayJob<T>[] = [];
@@ -73,12 +78,12 @@ export class PlayQueue<T> {
       ?? parseBoundedInt(resolveEckoEnv("ECKO_PLAY_QUEUE_MAX_DEPTH"), 20, 1);
     // Watchdog (default 2 min): liveness is ENFORCED by the queue, not
     // borrowed from the player. Every subprocess in the speak path is
-    // process-timeout-bounded, so a player exceeding this is wedged in
-    // non-subprocess work; the queue reports it via onPlayerError and
-    // advances. (The abandoned player promise is detached, not cancelled -
-    // its own bounded subprocesses are already dead by this point.)
+    // process-timeout-bounded, so a player exceeding this is wedged; the queue
+    // aborts it, waits for it to settle, reports it via onPlayerError and
+    // advances.
     this.playerTimeoutMs = opts.playerTimeoutMs
       ?? parseBoundedInt(resolveEckoEnv("ECKO_PLAY_QUEUE_PLAYER_TIMEOUT_MS"), 120_000, 1_000);
+    this.abortGraceMs = opts.abortGraceMs ?? 5_000;
     void this.consume();
   }
 
@@ -183,17 +188,23 @@ export class PlayQueue<T> {
         }
         this.inFlightSince = this.opts.now?.() ?? Date.now();
         this.publishPlayback();
-        const playing = this.opts.player(next);
-        // A player that outlives the watchdog is abandoned; keep its eventual
-        // rejection handled so it can never surface as an unhandled rejection.
-        playing.catch(() => {});
+        const abort = new AbortController();
+        const playing = Promise.resolve().then(() => this.opts.player(next, abort.signal));
+        const settled = playing.then(() => {}, () => {});
         await Promise.race([
           playing,
           new Promise<never>((_, reject) => {
-            watchdog = setTimeout(
-              () => reject(new Error(`player watchdog: job exceeded ${this.playerTimeoutMs}ms`)),
-              this.playerTimeoutMs,
-            );
+            watchdog = setTimeout(() => {
+              abort.abort();
+              let grace: ReturnType<typeof setTimeout> | undefined;
+              void Promise.race([
+                settled,
+                new Promise<void>((resolve) => { grace = setTimeout(resolve, this.abortGraceMs); }),
+              ]).then(() => {
+                clearTimeout(grace);
+                reject(new Error(`player watchdog: job exceeded ${this.playerTimeoutMs}ms`));
+              });
+            }, this.playerTimeoutMs);
           }),
         ]);
       } catch (error) {

@@ -9,8 +9,8 @@ request flow see [`ARCHITECTURE.md`](ARCHITECTURE.md); for egress detail see
 
 ## Trust boundary
 
-- **Localhost only.** The daemon binds `localhost:3246` (`PORT`, default 3246). It is meant
-  to be reachable only by other processes on the same machine; do not expose it to a network.
+- **Localhost only.** The daemon binds `127.0.0.1:3246` (`PORT`, default 3246), so other
+  machines on the network cannot reach it. Only processes on the same machine can.
 - **CORS restricted to localhost.** `Access-Control-Allow-Origin` is hard-set to
   `http://localhost` (`core/server.ts`); `OPTIONS` returns `204`. Browsers on other origins
   cannot read responses.
@@ -28,6 +28,25 @@ request flow see [`ARCHITECTURE.md`](ARCHITECTURE.md); for egress detail see
   daemon's stdout. Alacritty and unproven tmux passthrough are treated as unsupported
   (fail-closed); the daemon only learns about a successful native delivery after the fact,
   via the exact `visual_delivery: "native"` marker (see [`docs/http-api.md`](docs/http-api.md)).
+
+- **Native app banners use a guarded visual subscription.** `/events?visual=1` and
+  `POST /visual/:id` require a loopback peer and local `Host`. Any supplied `Origin` must
+  match the daemon's dashboard origin (`http://localhost:<port>` or
+  `http://127.0.0.1:<port>`). If any `Sec-Fetch-Site`, `Sec-Fetch-Mode`, or `Sec-Fetch-Dest`
+  header is present, `Sec-Fetch-Site` must be `same-origin`; cross-origin browser requests
+  are rejected even when `no-cors` omits `Origin`. Native URLSession and curl callers
+  without these headers still work. Only the newest opted-in stream receives notification
+  text and its random UUID; displacement closes the previous stream so the app can retry.
+  Ordinary dashboard streams stay open and never receive notification text. The ack endpoint
+  also uses the same-origin write guard. No ack after two seconds, denial, failure, or
+  disconnect falls back to AppleScript. These browser guards are not local-process authentication.
+- **Click hints are data, not commands.** A local `/notify` caller may supply an app bundle id,
+  Herdr socket/pane, or tmux pane. Core validates the shape; the app validates again before
+  a click. Bundle ids must be reverse-DNS and resolve to installed apps. Herdr sockets must
+  resolve below the app's configured Herdr sessions directory and be sockets; pane ids are
+  grammar-checked. Fixed argv select tmux panes, and Herdr receives a fixed `pane.focus`
+  JSON request. No payload text is executed through a shell. Actions run only on a click.
+  This still lets any local caller suggest a focus target; it is not authentication.
 
 There is **no authentication** on `/notify` - any local process may request speech - and
 the same applies to `/mute` (#83): any local process may flip the global mute. `GET /voices`

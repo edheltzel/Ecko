@@ -6,7 +6,8 @@
 workflows, implementation plans, and session handoffs that must remain available to future
 contributors. Human operating guides (`getting-started.md`, `what-ecko-does.md`,
 `install-human.md`, `operations.md`) document shipped behavior, including when Ecko does
-and does not announce that an agent is waiting.
+and does not announce that an agent is waiting, and installer-owned adapter deregistration
+through `cli/ecko uninstall`.
 
 ## Ownership
 

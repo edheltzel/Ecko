@@ -3,6 +3,11 @@ set -euo pipefail
 TEST_PORT="${PORT:-8889}"
 unset PORT
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+[[ "$TEST_PORT" =~ ^[1-9][0-9]*$ ]] && [ "$TEST_PORT" -le 65535 ] && [ "$TEST_PORT" != 3246 ] || { echo 'Refusing unsafe smoke port.' >&2; exit 2; }
+if lsof -nP -iTCP:"$TEST_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "Refusing occupied smoke port $TEST_PORT." >&2
+  exit 1
+fi
 SCRATCH="$(mktemp -d)"
 LOG="${SCRATCH}/core.log"
 # CI uploads this repo-root copy on failure (.github/workflows/verify.yml).
@@ -20,6 +25,16 @@ chmod +x "${SCRATCH}/fake-osascript"
 cat >"$ECKO_CONFIG_FILE" <<JSON
 {
   "PORT": $TEST_PORT,
+  "VOICES_PATH": "$ROOT/core/voices.json",
+  "PRONUNCIATIONS_PATH": "$ROOT/core/pronunciations.json",
+  "ECKO_AUTOMATION_ENV": "",
+  "ECKO_MODE_STATE_PATH": "$SCRATCH/mode.json",
+  "ECKO_BANNER_STATE_PATH": "$SCRATCH/banner.json",
+  "ECKO_FEEDBACK_STATE_PATH": "$SCRATCH/feedback.json",
+  "ECKO_AUDIO_CACHE_DIR": "$SCRATCH/audio-cache",
+  "ECKO_TTS_CACHE_DIR": "$SCRATCH/tts-cache",
+  "ECKO_AUDIO_LIFECYCLE_LOG": "$SCRATCH/audio-lifecycle.jsonl",
+  "ECKO_RESOLUTION_LOG": "$SCRATCH/resolution.jsonl",
   "ECKO_MUTE_STATE_PATH": "$SCRATCH/mute.json",
   "ECKO_CAPTURE_STATE_PATH": "$SCRATCH/recording-state.json",
   "ECKO_PLAYBACK_STATE_PATH": "$SCRATCH/playback-state.json",
@@ -42,9 +57,14 @@ cleanup() {
 trap cleanup EXIT
 
 for _ in {1..20}; do
-  if curl -fsS "http://localhost:${TEST_PORT}/health" >/dev/null 2>&1; then
-    break
-  fi
+  kill -0 "$PID" 2>/dev/null || { echo 'Scratch smoke daemon exited.' >&2; exit 1; }
+  if [ "$(lsof -tiTCP:"$TEST_PORT" -sTCP:LISTEN | sort -u)" = "$PID" ]; then break; fi
+  sleep 0.25
+done
+[ "$(lsof -tiTCP:"$TEST_PORT" -sTCP:LISTEN | sort -u)" = "$PID" ] || { echo 'Smoke listener ownership failed.' >&2; exit 1; }
+echo "ISOLATED: smoke daemon pid=$PID port=$TEST_PORT state=$SCRATCH"
+for _ in {1..20}; do
+  if curl -fsS "http://localhost:${TEST_PORT}/health" >/dev/null 2>&1; then break; fi
   sleep 0.25
 done
 

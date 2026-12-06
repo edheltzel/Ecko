@@ -145,6 +145,13 @@ Runs `cli/ecko mute`. Empty args toggle. Same machine-wide mute as the CLI.
 
 Runs `cli/ecko mode`. Global; survives restarts. `sounds` plays a request/done/generic notification sound instead of speech.
 
+## Uninstall
+
+`cli/ecko uninstall` removes Pi's Ecko package paths. For adapter-only removal, run
+`bun adapters/pi/reconcile.ts --remove`; add `--check` to preview (0 absent, 3 pending,
+2 unsafe config). Owned stale paths are removed; foreign packages and persona settings
+remain. Config symlinks are preserved. The full uninstall accepts `--keep-registrations`.
+
 ## Status command
 
 Inside Pi:

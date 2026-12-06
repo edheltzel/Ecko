@@ -27,6 +27,8 @@ import {
   planLegacySkillPrunes,
   planOwnedSymlink,
 } from "@ecko/shared/owned-symlink.ts";
+import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations, skillRemovalPlans } from "@ecko/shared/extension.ts";
+import { registrationCommandPath } from "@ecko/shared/registration-removal.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -71,7 +73,8 @@ function canonicalHookPath(): string {
 }
 
 function isEckoCommand(command: unknown): boolean {
-  return typeof command === "string" && command.includes(MARKER);
+    const path = registrationCommandPath(command);
+      return path !== null && (path === MARKER || path.endsWith(`/${MARKER}`));
 }
 
 function eckoHook(command: string, timeout: number) {
@@ -135,7 +138,17 @@ function pruneStaleEcko(hooksRoot: Record<string, any>, command: string): boolea
   return changed;
 }
 
-const hooksFile = resolveHooksFile();
+const hooksFile = existsSync(resolveHooksFile()) ? realpathSync(resolveHooksFile()) : resolveHooksFile();
+if (process.argv.includes("--remove")) {
+  removeRegistrations({
+    check: CHECK_ONLY,
+    files: [...new Set(process.env.ECKO_CODEX_HOOKS_FILE?.trim()
+      ? [hooksFile]
+      : [hooksFile, join(process.env.CODEX_HOME?.trim() || join(homedir(), ".codex"), "hooks.json")])]
+      .map((path) => ({ path, update: jsonRegistrationRemoval((doc) => pruneHookCommands(doc, isEckoCommand)) })),
+    links: skillRemovalPlans(skillsDir(), "codex"),
+  });
+}
 const canonical = canonicalHookPath();
 const command = `bun ${shellQuote(canonical)}`;
 const log: string[] = [];

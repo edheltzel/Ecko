@@ -54,3 +54,12 @@ bun run adapters/claudecode/reconcile-commands.ts
 
 The first command backs up settings before mutating them. The second reconciles only Ecko's
 `ecko-voice.md`, `ecko-mute.md`, and `ecko-mode.md` symlinks. Both are safe to run repeatedly.
+
+## Uninstall
+
+`cli/ecko uninstall` removes these registrations with the daemon. To deregister only this
+adapter, run both commands above with `--remove`; add `--check` for a read-only preview
+(0 absent, 3 pending, 2 unsafe config). Owned stale and legacy Echo entries are removed;
+foreign hooks and command files remain. Config symlinks are preserved. Manually installed
+Claude plugins and user-authored persona settings remain. Use `--keep-registrations` on
+the full uninstall to retain integrations.

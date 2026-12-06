@@ -252,7 +252,11 @@ like silence. Switch to a known-audible output, resend the test, and restore you
 `cli/ecko why` prints whether the daemon is answering, the mute state, the output
 mode, and the last banner attempt (`route`, `outcome`, `at` from `/health`).
 `unavailable` means no notification has been accepted since the daemon started.
-`posted` means `osascript` exited 0, not that Notification Center displayed it.
+For `osascript`, `posted` means the process exited 0. For `app`, it means Notification Center
+accepted the request with authorization and alerts enabled. Neither proves a banner was seen.
+`cli/ecko doctor` reports the native visual client's connection and authorization, plus the last
+fallback reason from `/health`. If Ecko's notification permission is off, allow it in System
+Settings > Notifications > Ecko; if the app is absent or not running, use `cli/ecko menubar install`.
 
 `cli/ecko notify "text"` sends one banner-only probe (`voice_enabled: false`), so
 it never speaks. It refuses to send unless `/health` answers.
@@ -441,25 +445,41 @@ exit-code contract lives in [`adapters.md`](adapters.md).
 ## Uninstall
 
 ```bash
-bash scripts/uninstall.sh          # or: cli/ecko uninstall  (--check previews it)
+cli/ecko uninstall --check         # preview only; no host or service writes
+cli/ecko uninstall                 # or: bash scripts/uninstall.sh
+cli/ecko uninstall --keep-registrations  # retain host integrations for a later reinstall
 ```
 
-Durable daemon disable: removes the LaunchAgent **and the daemon payload**. Prefer
-[Stop](#stop) if you only want `com.ecko` down until the next `scripts/start.sh`. Logs
-(`~/Library/Logs/ecko.log`) and persona config (`~/.config/ecko/config.json`) stay. Adapter
-registrations are **not** removed:
-Claude Code hook entries in `~/.claude/settings.json`, the `ecko-mute.md` and `ecko-voice.md`
-symlinks in `~/.claude/commands/`, the `ecko-converse` MCP server in `~/.claude.json`,
-[Jcode hooks and skill links](../adapters/jcode/README.md), Grok Build's
-`~/.grok/hooks/ecko-voice.json`, the Pi `packages` entry in `~/.pi/agent/settings.json`, and the
-omp `ecko-voice` symlink in `~/.omp/agent/extensions/` all survive. So do the
-[Codex hooks and skills](../adapters/codex/README.md#ownership),
-[OpenCode plugin and command links](../adapters/opencode/README.md), and
-[Empryo hooks and skill links](../adapters/empryo/README.md). There is no deregistration tool;
-remove those entries by hand before deleting the repo directory, or hosts will keep pointing
-at dead paths.
+Uninstall removes detected host registrations before unloading the LaunchAgent and removing
+its daemon payload, menu bar app, and command line tool. Prefer [Stop](#stop) if you only
+want `com.ecko` down until the next `scripts/start.sh`. Logs (`~/Library/Logs/ecko.log`) and
+persona config (`~/.config/ecko/config.json`) stay.
+
+Registration removal covers Claude Code hooks and voice/mute/mode command links, the
+`ecko-converse` MCP server, Jcode hooks and skills, Grok hooks and skills, Pi package paths,
+omp's extension link, Codex hooks and skills, OpenCode plugin and command links, and Empryo
+hooks and skills. Owned stale paths and legacy Echo registrations are removed too; foreign
+hooks, packages, servers, and files stay. Config symlinks remain symlinks.
+
+The inventory comes from `scripts/install.sh --list-installed`, including partial
+registrations. Each adapter supports `bun adapters/<host>/reconcile.ts --remove` (Claude
+Code uses both `restore-hooks.ts` and `reconcile-commands.ts`). Add `--check` for a read-only
+adapter preview: exit 0 when absent, 3 when removal is pending, 2 on an unsafe config.
+The top-level uninstall preview retains its exit-0 success convention. Bun is required
+when registrations exist, unless `--keep-registrations` is supplied. An unsafe config
+aborts before removing the service or payload; correct it and rerun. Unsupported OpenCode
+JSONC plugin entries require manual removal to preserve comments. Project-local Codex
+registrations in other repositories require `--remove` from those projects or the
+`ECKO_CODEX_HOOKS_FILE` selector; uninstall does not search your disk.
+
+User-authored host persona settings and manually installed Claude plugins are not
+registrations created by the installer and remain untouched.
 
 ## Legacy services
+
+When upgrading from Echo to Ecko, the installer keeps `~/Library/Application Support/echo`
+in place. A config can still reference files there, such as a custom `VOICES_PATH`. Verify
+those paths before cleaning up the old directory.
 
 The installer migrates the old `com.pai.voice-server` and `com.atlas.voicesystem`
 LaunchAgents onto `com.ecko` (it unloads them and quarantines their plists as
@@ -470,4 +490,5 @@ warns that one is still loaded, rerun the installer.
 The legacy services are retired, not a rollback target: the quarantined plists are kept for
 reference only and must never be reloaded. To back out of Ecko itself, run `cli/ecko uninstall`
 (see [Uninstall](#uninstall)). A failed install or update already restores the previous Ecko
-payload on its own when the new one does not pass its health check.
+payload on its own when the new one does not pass its health check. A failed first upgrade
+from Echo runs Echo's payload under `com.ecko` instead.

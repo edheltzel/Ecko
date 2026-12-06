@@ -76,8 +76,8 @@ function activeMute(muted_until: string | null, scope: MuteScope, resume: MuteSc
 }
 
 function timedMute(muted_until: string, scope: MuteScope, resume: MuteScope | null): MuteState {
-  if (!resume || resume === scope) return activeMute(muted_until, scope);
-  return activeMute(muted_until, "all", resume);
+  const activeScope = resume && resume !== scope ? "all" : scope;
+  return activeMute(muted_until, activeScope, resume);
 }
 
 function resumeScopeFor(path: string | undefined): MuteScope | null {

@@ -105,7 +105,7 @@ final class AppModel {
     }
 
     var configURL: URL? {
-        state?.configPath.map { URL(fileURLWithPath: $0) }.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        EckoPort.configDocumentURL()
     }
 
     func opened() {
@@ -259,6 +259,14 @@ final class AppModel {
         NSWorkspace.shared.open(url)
     }
 
+    func openConfig() {
+        let workspace = NSWorkspace.shared
+        guard let url = configURL,
+              let editor = workspace.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") else { return }
+        onDismiss?()
+        workspace.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+    }
+
     func openDashboard() {
         open(client.baseURL.appending(path: ""))
     }
@@ -284,6 +292,7 @@ final class AppModel {
         switch event {
         case .opened: relink(.opened)
         case let .state(health): apply(DaemonOutcome(health: health))
+        case .notify: break
         }
     }
 

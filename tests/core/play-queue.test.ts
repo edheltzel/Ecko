@@ -205,6 +205,7 @@ describe("PlayQueue - player watchdog + liveness (enforced, not borrowed)", () =
       },
       onPlayerError: (j, e) => errors.push({ id: j.id, message: e instanceof Error ? e.message : String(e) }),
       playerTimeoutMs: 50,
+      abortGraceMs: 20,
     });
 
     q.enqueue(job("hung", "s1"));
@@ -215,6 +216,26 @@ describe("PlayQueue - player watchdog + liveness (enforced, not borrowed)", () =
     expect(errors.length).toBe(1);
     expect(errors[0].id).toBe("hung");
     expect(errors[0].message).toContain("watchdog");
+  });
+
+  test("a timed-out player is cancelled and settles before the next job starts", async () => {
+    const events: string[] = [];
+    const q = new PlayQueue<string>({
+      player: async (j, signal) => {
+        events.push(`start:${j.id}`);
+        if (j.id === "slow") {
+          await new Promise<void>((resolve) => signal.addEventListener("abort", () => setTimeout(resolve, 30), { once: true }));
+        }
+        events.push(`end:${j.id}`);
+      },
+      playerTimeoutMs: 50,
+    });
+
+    q.enqueue(job("slow", "s1"));
+    q.enqueue(job("after", "s2"));
+
+    await waitFor(() => events.includes("end:after"));
+    expect(events).toEqual(["start:slow", "end:slow", "start:after", "end:after"]);
   });
 
   test("inFlightMs reports the current job's age and null when idle", async () => {

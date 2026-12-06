@@ -79,8 +79,10 @@ public enum DaemonSession {
 
     public static let eventsTimeout: TimeInterval = 45
 
-    public static func eventsRequest(port: Int) -> URLRequest {
-        var request = URLRequest(url: baseURL(port: port).appending(path: "events"))
+    public static func eventsRequest(port: Int, visual: Bool = false) -> URLRequest {
+        var url = baseURL(port: port).appending(path: "events")
+        if visual { url.append(queryItems: [URLQueryItem(name: "visual", value: "1")]) }
+        var request = URLRequest(url: url)
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.timeoutInterval = eventsTimeout
         return request

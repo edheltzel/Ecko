@@ -24,3 +24,11 @@ another Ecko clone, or a dead `*/adapters/jcode/hook.ts` left by a rename) and r
 to replace a non-Ecko owner. Hook commands are shell-quoted for checkout paths with
 spaces. Unsupported TOML shapes fail closed rather than risking config corruption; convert an
 inline or array-form `hooks` value to the documented `[hooks]` table before retrying.
+
+## Uninstall
+
+`cli/ecko uninstall` removes this adapter's hooks and mute/mode skill links. For adapter-only
+removal, run `bun adapters/jcode/reconcile.ts --remove`; add `--check` to preview (0 absent,
+3 pending, 2 unsafe config). Foreign commands and skill occupants remain; owned stale and
+legacy Echo entries are removed. Config symlinks are preserved. The full uninstall accepts
+`--keep-registrations` to retain integrations.

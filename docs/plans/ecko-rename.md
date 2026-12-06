@@ -15,7 +15,7 @@ The product is **Ecko**, everywhere: prose, UI strings, spoken test lines, ident
 | shell builtin `echo` in scripts | unchanged | never touch it |
 | `ECHO_*` env and config.json keys | `ECKO_*` | `ECHO_*` read as deprecated aliases for one release, reported in `/health` `config` and warned once |
 | `~/.config/echo/` | `~/.config/ecko/` | read the old dir when the new one is missing; installer migrates (copy, keep old) |
-| `~/Library/Application Support/echo/` | `.../ecko/` | installer stages the new payload there and removes the old after a healthy reload |
+| `~/Library/Application Support/echo/` | `.../ecko/` | installer stages the new payload there and preserves the old directory for configured resource paths |
 | `~/Library/Logs/echo.log` and `Logs/echo/` | `ecko.log`, `Logs/ecko/` | none (logs) |
 | LaunchAgents `com.echo`, `com.echo.menu` | `com.ecko`, `com.ecko.menu` | installer unloads and quarantines the old plists, like `com.pai.voice-server` |
 | `cli/echo` | `cli/ecko` | `cli/echo` stays one release as a two-line wrapper that warns and execs `cli/ecko` |

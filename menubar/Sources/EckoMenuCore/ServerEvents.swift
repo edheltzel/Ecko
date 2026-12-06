@@ -62,3 +62,29 @@ public struct ServerEventParser: Sendable {
         return nil
     }
 }
+
+public enum ReconnectingEventStream {
+    public static func events<Event: Sendable>(
+        retryDelay: Duration = .seconds(2),
+        connect: @escaping @Sendable () async -> AsyncStream<Event>
+    ) -> AsyncStream<Event> {
+        AsyncStream { continuation in
+            let task = Task {
+                defer { continuation.finish() }
+                while !Task.isCancelled {
+                    let stream = await connect()
+                    for await event in stream {
+                        guard !Task.isCancelled else { return }
+                        continuation.yield(event)
+                    }
+                    do {
+                        try await Task.sleep(for: retryDelay)
+                    } catch {
+                        return
+                    }
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
