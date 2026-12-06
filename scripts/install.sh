@@ -42,16 +42,17 @@ PAYLOAD_ROLLBACK=""
 MIGRATED_LEGACY=()
 MIGRATED_BACKUPS=()
 CLAUDE_SETTINGS="${PAI_SETTINGS_PATH:-$HOME/.claude/settings.json}"
-CLAUDE_COMMANDS_DIR="${ECKO_CLAUDE_COMMANDS_DIR:-$HOME/.claude/commands}"
+CLAUDE_COMMANDS_DIR="$(ecko_env_value ECKO_CLAUDE_COMMANDS_DIR "$HOME/.claude/commands")"
 PI_SETTINGS="${PI_SETTINGS_PATH:-$HOME/.pi/agent/settings.json}"
-CLAUDE_MCP_CONFIG="${ECKO_MCP_CONFIG_PATH:-$HOME/.claude.json}"
+CLAUDE_MCP_CONFIG="$(ecko_env_value ECKO_MCP_CONFIG_PATH "$HOME/.claude.json")"
 JCODE_CONFIG="${JCODE_CONFIG_PATH:-${JCODE_HOME:-$HOME/.jcode}/config.toml}"
 # adapters/omp/reconcile.ts honors the same override, so detection and reconcile agree.
 OMP_EXTENSIONS="${OMP_EXTENSIONS_DIR:-$HOME/.omp/agent/extensions}"
 # adapters/grok/reconcile.ts honors GROK_HOME / ECKO_GROK_HOOKS_DIR the same way.
-GROK_HOOKS="${ECKO_GROK_HOOKS_DIR:-${GROK_HOME:-$HOME/.grok}/hooks}"
-OPENCODE_COMMANDS="${ECKO_OPENCODE_COMMANDS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/commands}"
-OPENCODE_PLUGINS="${ECKO_OPENCODE_PLUGINS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins}"
+GROK_HOOKS="$(ecko_env_value ECKO_GROK_HOOKS_DIR "${GROK_HOME:-$HOME/.grok}/hooks")"
+OPENCODE_COMMANDS="$(ecko_env_value ECKO_OPENCODE_COMMANDS_DIR "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/commands")"
+OPENCODE_PLUGINS="$(ecko_env_value ECKO_OPENCODE_PLUGINS_DIR "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins")"
+CODEX_HOOKS_FILE="$(ecko_env_value ECKO_CODEX_HOOKS_FILE)"
 ADAPTER="none"
 CHECK_ONLY=0
 LIST_ONLY=0
@@ -299,12 +300,12 @@ grok_installed() {
     fi
     [ -f "$hook" ] && grep -qE 'adapters/grok/hook\.ts' "$hook" && return 0
   done
-  owned_skill_installed "${ECKO_GROK_SKILLS_DIR:-$(dirname "$GROK_HOOKS")/skills}" grok
+  owned_skill_installed "$(ecko_env_value ECKO_GROK_SKILLS_DIR "$(dirname "$GROK_HOOKS")/skills")" grok
 }
 
 codex_hooks_files() {
-  if [ -n "${ECKO_CODEX_HOOKS_FILE:-}" ]; then
-    printf '%s\n' "$ECKO_CODEX_HOOKS_FILE"
+  if [ -n "$CODEX_HOOKS_FILE" ]; then
+    printf '%s\n' "$CODEX_HOOKS_FILE"
     return 0
   fi
   printf '%s\n' "$PWD/.codex/hooks.json" "${CODEX_HOME:-$HOME/.codex}/hooks.json"
@@ -313,8 +314,8 @@ codex_hooks_files() {
 codex_installed() {
   local f skills
   skills="${CODEX_HOME:-$HOME/.codex}/skills"
-  [ -n "${ECKO_CODEX_HOOKS_FILE:-}" ] && skills="$(dirname "$ECKO_CODEX_HOOKS_FILE")/skills"
-  owned_skill_installed "${ECKO_CODEX_SKILLS_DIR:-$skills}" codex && return 0
+  [ -n "$CODEX_HOOKS_FILE" ] && skills="$(dirname "$CODEX_HOOKS_FILE")/skills"
+  owned_skill_installed "$(ecko_env_value ECKO_CODEX_SKILLS_DIR "$skills")" codex && return 0
   while IFS= read -r f; do
     [ -f "$f" ] && grep -qE 'adapters/codex/hook\.ts' "$f" && return 0
   done < <(codex_hooks_files)
@@ -326,7 +327,7 @@ opencode_installed() {
   for entry in "$OPENCODE_PLUGINS"/ec[kh]o-voice.ts "$OPENCODE_COMMANDS"/ec[kh]o-mute.md "$OPENCODE_COMMANDS"/ec[kh]o-mode.md; do
     [ -L "$entry" ] && return 0
   done
-  for config in "${ECKO_OPENCODE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/config.json}" "${ECKO_OPENCODE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json}" "${ECKO_OPENCODE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.jsonc}"; do
+  for config in "$(ecko_env_value ECKO_OPENCODE_CONFIG "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/config.json")" "$(ecko_env_value ECKO_OPENCODE_CONFIG "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json")" "$(ecko_env_value ECKO_OPENCODE_CONFIG "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.jsonc")"; do
     [ -f "$config" ] && grep -qE 'adapters/opencode/plugin\.ts"' "$config" && return 0
   done
   return 1
@@ -334,13 +335,13 @@ opencode_installed() {
 
 # Empryo hooks live in ~/.empryo/hooks.json (ECKO_EMPRYO_HOOKS_FILE overrides).
 empryo_hooks_file() {
-  printf '%s\n' "${ECKO_EMPRYO_HOOKS_FILE:-$HOME/.empryo/hooks.json}"
+  ecko_env_value ECKO_EMPRYO_HOOKS_FILE "$HOME/.empryo/hooks.json"
 }
 
 empryo_installed() {
   local f
   f="$(empryo_hooks_file)"
-  owned_skill_installed "${ECKO_EMPRYO_SKILLS_DIR:-$(dirname "$f")/skills}" empryo && return 0
+  owned_skill_installed "$(ecko_env_value ECKO_EMPRYO_SKILLS_DIR "$(dirname "$f")/skills")" empryo && return 0
   [ -f "$f" ] && grep -qE 'adapters/empryo/hook\.ts' "$f"
 }
 
@@ -383,11 +384,16 @@ link_workspace() {
 # anything resolves config, and keep the original; ECHO_* keys in the copy are
 # renamed by migrate-config.ts below.
 migrate_echo_config_dir() {
-  local current="$HOME/.config/ecko"
-  [ -d "$LEGACY_CONFIG_DIR" ] && [ ! -e "$current" ] || return 0
-  echo "> Copying $LEGACY_CONFIG_DIR to $current (the original stays in place)"
-  mkdir -p "$(dirname "$current")"
-  cp -Rp "$LEGACY_CONFIG_DIR" "$current"
+  local current="$HOME/.config/ecko" entry name
+  [ -d "$LEGACY_CONFIG_DIR" ] || return 0
+  mkdir -p "$current"
+  for entry in "$LEGACY_CONFIG_DIR"/* "$LEGACY_CONFIG_DIR"/.[!.]* "$LEGACY_CONFIG_DIR"/..?*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    name="$(basename "$entry")"
+    [ ! -e "$current/$name" ] && [ ! -L "$current/$name" ] || continue
+    echo "> Copying $entry to $current/$name (the original stays in place)"
+    cp -Rp "$entry" "$current/$name"
+  done
 }
 
 # Runtime state (mute, output mode, banner, feedback) lives beside the payload.

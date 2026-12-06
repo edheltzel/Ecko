@@ -19,12 +19,13 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { jsonRegistrationRemoval, removeRegistrations } from "@ecko/shared/extension.ts";
+import { eckoEnvValue } from "@ecko/shared/ecko-env.ts";
 
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
 const SERVER_ENTRY = join(ADAPTER_DIR, "server.ts");
 
 /** Claude Code keeps user-scope MCP servers in ~/.claude.json. Overridable for tests. */
-const CONFIG_PATH = process.env.ECKO_MCP_CONFIG_PATH || join(homedir(), ".claude.json");
+const CONFIG_PATH = eckoEnvValue(process.env, "ECKO_MCP_CONFIG_PATH") || join(homedir(), ".claude.json");
 
 const SERVER_NAME = "ecko-converse";
 const CHECK_ONLY = process.argv.includes("--check");

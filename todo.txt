@@ -59,3 +59,4 @@ x 2026-12-06 2026-12-06 Rename the GitHub repo to edheltzel/Ecko and update the 
 x 2026-12-06 2026-12-06 Implement native notification delivery with acknowledged app route and AppleScript fallback +ecko id:native-notifications @inprogress
 x 2026-12-06 2026-12-06 Fix PR #294 duplicate notification-click panel handoff and verify Swift, Bun, smoke, adapter e2e +ecko @review
 x 2026-12-06 2026-12-06 Fix PR #295 Codex uninstall from external preserve foreign hooks and remove project/global owned registrations pr:295 +echo +cwd
+x 2026-12-06 2026-12-06 Fix P1 legacy configuration migration and registration selector upgrades from PR 297 +ecko @code

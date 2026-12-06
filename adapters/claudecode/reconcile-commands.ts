@@ -4,8 +4,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyLegacySymlinkPrune, legacyLinkLog, planLegacySymlinkPrune } from "@ecko/shared/owned-symlink.ts";
 import { removeRegistrations } from "@ecko/shared/extension.ts";
+import { eckoEnvValue } from "@ecko/shared/ecko-env.ts";
 if (process.argv.includes("--remove")) {
-  const directory = process.env.ECKO_CLAUDE_COMMANDS_DIR?.trim() || join(homedir(), ".claude/commands");
+  const directory = eckoEnvValue(process.env, "ECKO_CLAUDE_COMMANDS_DIR")?.trim() || join(homedir(), ".claude/commands");
   const names = ["ecko-voice.md", "ecko-mute.md", "ecko-mode.md"];
   removeRegistrations({
     check: process.argv.includes("--check"),
@@ -22,7 +23,7 @@ if (process.argv.includes("--remove")) {
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
 const SOURCE_DIR = join(ADAPTER_DIR, "commands");
-const COMMANDS_DIR = process.env.ECKO_CLAUDE_COMMANDS_DIR?.trim() || join(homedir(), ".claude/commands");
+const COMMANDS_DIR = eckoEnvValue(process.env, "ECKO_CLAUDE_COMMANDS_DIR")?.trim() || join(homedir(), ".claude/commands");
 type Operation = {
   destination: string;
   filename: string;

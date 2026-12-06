@@ -83,7 +83,14 @@ export const DEPRECATED_ENV_ALIAS_CANONICAL: Record<string, string> = {
 
 const LEGACY_KEY_PREFIX = "ECHO_";
 const CANONICAL_KEY_PREFIX = "ECKO_";
-const PATH_SELECTOR_KEYS = new Set(["ECKO_CONFIG_FILE", "ECKO_ENV_PATHS"]);
+const PATH_SELECTOR_KEYS = new Set([
+  "ECKO_CONFIG_FILE", "ECKO_ENV_PATHS",
+  "ECKO_CLAUDE_COMMANDS_DIR", "ECKO_MCP_CONFIG_PATH",
+  "ECKO_CODEX_HOOKS_FILE", "ECKO_CODEX_SKILLS_DIR",
+  "ECKO_GROK_HOOKS_DIR", "ECKO_GROK_SKILLS_DIR",
+  "ECKO_EMPRYO_HOOKS_FILE", "ECKO_EMPRYO_SKILLS_DIR",
+  "ECKO_OPENCODE_PLUGINS_DIR", "ECKO_OPENCODE_COMMANDS_DIR", "ECKO_OPENCODE_CONFIG",
+]);
 
 /** The ECKO_* key a one-release ECHO_* spelling stands for, or undefined. */
 export function canonicalEckoKey(key: string): string | undefined {
@@ -179,16 +186,13 @@ export interface EckoConfigStatus {
   legacyKeys: string[];
 }
 
-/**
- * Resolve the configuration file path. `env` defaults to an EMPTY object, not
- * process.env, so the default answer is deterministic; pass process.env at the
- * call site that wants the ECKO_CONFIG_FILE test/dev override honored. Reader
- * and writer share this one resolver so they can never target different files.
- */
+export function eckoConfigWritePath(homeDir: string = homedir(), env: EckoEnvironment = {}): string {
+  return eckoEnvValue(env, "ECKO_CONFIG_FILE") || join(homeDir, ...ECKO_CONFIG_PATH_PARTS);
+}
+
 export function eckoConfigPath(homeDir: string = homedir(), env: EckoEnvironment = {}): string {
-  const selected = eckoEnvValue(env, "ECKO_CONFIG_FILE");
-  if (selected) return selected;
-  const current = join(homeDir, ...ECKO_CONFIG_PATH_PARTS);
+  const current = eckoConfigWritePath(homeDir, env);
+  if (eckoEnvValue(env, "ECKO_CONFIG_FILE")) return current;
   const legacy = join(homeDir, ...LEGACY_ECHO_CONFIG_PATH_PARTS);
   return !existsSync(current) && existsSync(legacy) ? legacy : current;
 }

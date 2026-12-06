@@ -36,6 +36,7 @@ import {
 } from "@ecko/shared/owned-symlink.ts";
 import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations, skillRemovalPlans } from "@ecko/shared/extension.ts";
 import { registrationCommandPath } from "@ecko/shared/registration-removal.ts";
+import { eckoEnvValue } from "@ecko/shared/ecko-env.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -53,13 +54,13 @@ function grokHome(): string {
 }
 
 function resolveHooksDir(): string {
-  return process.env.ECKO_GROK_HOOKS_DIR?.trim() || join(grokHome(), "hooks");
+  return eckoEnvValue(process.env, "ECKO_GROK_HOOKS_DIR")?.trim() || join(grokHome(), "hooks");
 }
 
 function skillsDir(): string {
-  const override = process.env.ECKO_GROK_SKILLS_DIR?.trim();
+  const override = eckoEnvValue(process.env, "ECKO_GROK_SKILLS_DIR")?.trim();
   if (override) return override;
-  const hooks = process.env.ECKO_GROK_HOOKS_DIR?.trim();
+  const hooks = eckoEnvValue(process.env, "ECKO_GROK_HOOKS_DIR")?.trim();
   return hooks ? join(dirname(hooks), "skills") : join(grokHome(), "skills");
 }
 

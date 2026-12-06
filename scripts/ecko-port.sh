@@ -16,8 +16,14 @@
 # The config.json every shell surface reads: an explicit ECKO_CONFIG_FILE (or its
 # one-release ECHO_CONFIG_FILE alias), else ~/.config/ecko/config.json, else the
 # pre-rename ~/.config/echo/config.json while the new file does not exist yet.
+ecko_env_value() {
+  local key="$1" legacy="ECHO_${1#ECKO_}" value
+  if [ "${!key+x}" = x ]; then value="${!key}"; else value="${!legacy-}"; fi
+  printf '%s' "${value:-${2-}}"
+}
+
 ecko_config_path() {
-  local selected="${ECKO_CONFIG_FILE:-${ECHO_CONFIG_FILE:-}}"
+  local selected="$(ecko_env_value ECKO_CONFIG_FILE)"
   if [ -n "$selected" ]; then
     printf '%s' "$selected"
   elif [ ! -f "$HOME/.config/ecko/config.json" ] && [ -f "$HOME/.config/echo/config.json" ]; then

@@ -19,6 +19,7 @@ import {
   ECKO_CONFIG_KEYS,
   canonicalEckoKey,
   eckoConfigPath,
+  eckoConfigWritePath,
   eckoEnvValue,
   legacyEckoEnvPaths,
   parseDotenvFile,
@@ -28,7 +29,7 @@ import {
 const SECRET_KEY = "ELEVENLABS_API_KEY";
 
 const home = process.env.HOME ?? homedir();
-const configFile = eckoConfigPath(home, process.env);
+const configFile = eckoConfigWritePath(home, process.env);
 const legacyPaths = legacyEckoEnvPaths(home).filter((path) => existsSync(path));
 
 // Ecko no longer reads PORT from any dotenv file, and these two locations are
@@ -63,9 +64,10 @@ for (const path of legacyPaths) {
 // read-only config dir must report and step aside, not abort the install with a
 // stack trace.
 function readRawConfig(): string | null {
-  if (!existsSync(configFile)) return "{}";
+  const sourceFile = eckoConfigPath(home, process.env);
+  if (!existsSync(sourceFile)) return "{}";
   try {
-    return readFileSync(configFile, "utf8");
+    return readFileSync(sourceFile, "utf8");
   } catch {
     return null;
   }

@@ -249,11 +249,17 @@ fallback) lives in [`voices.md`](voices.md#reference-corevoicesjson).
 Echo is now called Ecko. Rerun the installer (`cli/ecko install` or `cli/ecko update`) once and
 your setup carries over:
 
-- **Settings.** `~/.config/echo/` is copied to `~/.config/ecko/`; the old folder is kept. Until it
-  is copied, Ecko reads the old folder when the new one is missing.
+- **Settings.** Missing files in `~/.config/ecko/` are copied from `~/.config/echo/`, even when
+  the Ecko folder already contains `.env`. Existing Ecko files are never overwritten. Key
+  conversion writes only the Ecko copy; the original Echo JSON stays unchanged. Until the
+  Ecko JSON exists, readers can fall back to the Echo JSON, but migration never writes there.
 - **Keys.** `ECHO_*` keys in config.json and the environment still work for one release as
   deprecated aliases of the matching `ECKO_*` key. Ecko warns once and lists them under `config`
   in `GET /health`. Rename them to `ECKO_*` before the next release.
+- **Registration paths.** Host registration selectors such as `ECKO_CODEX_HOOKS_FILE` accept
+  their `ECHO_*` spelling for one release. `ECKO_*` wins when both are set. Discovery, status,
+  reconciliation, and removal all honor the selected path; selectors stay in the environment,
+  not config.json. See the [adapter registration contract](adapters.md#registration-contract---reconcile-and-prune-issue-77).
 - **Service.** The installer unloads the old `com.echo` and `com.echo.menu` LaunchAgents,
   quarantines their plists, and installs `com.ecko` and `com.ecko.menu`. The staged payload moves
   to `~/Library/Application Support/ecko/`, and the old menu bar app is removed.

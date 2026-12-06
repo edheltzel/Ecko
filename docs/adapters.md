@@ -74,6 +74,13 @@ A conforming registration:
    Foreign entries and foreign occupants of owned names remain untouched. `--remove --check` exits 0 when absent, 3 when removal is pending,
    and 2 when the config cannot be safely edited; it never writes. Repeated removal is a no-op.
 
+Registration path selectors honor `ECKO_*` first, then their one-release `ECHO_*` alias.
+This applies to Claude command and MCP paths; Codex, Grok, and Empryo hook and skill paths;
+and OpenCode plugin, command, and global config paths. Installation discovery, `status`,
+reconciliation, and `--remove` use the same selection. A hooks override also determines the
+adjacent skills directory unless a skills override is set. Selectors remain environment
+plumbing, not config.json settings.
+
 `cli/ecko uninstall` uses `install.sh --list-installed` to discover registrations, including
 skill-only and command-only leftovers, and delegates to each catalog reconciler's `--remove`
 mode. Every selected reconciler is preflighted before any removal. A failure keeps the daemon

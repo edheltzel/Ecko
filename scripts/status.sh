@@ -29,7 +29,7 @@ row() {
 
 # --- daemon ---------------------------------------------------------------
 SERVICE_NAME="com.ecko"
-SOURCE_HOME="${ECKO_SOURCE_HOME:-$HOME/Library/Application Support/ecko/source}"
+SOURCE_HOME="$(ecko_env_value ECKO_SOURCE_HOME "$HOME/Library/Application Support/ecko/source")"
 
 loaded="not loaded"
 if launchctl list 2>/dev/null | grep -E "[[:space:]]${SERVICE_NAME//./\\.}$" >/dev/null 2>&1; then
@@ -143,17 +143,18 @@ claude_settings="${PAI_SETTINGS_PATH:-$HOME/.claude/settings.json}"
 pi_settings="${PI_SETTINGS_PATH:-$HOME/.pi/agent/settings.json}"
 omp_ext="${OMP_EXTENSIONS_DIR:-$HOME/.omp/agent/extensions}"
 jcode_config="${JCODE_CONFIG_PATH:-${JCODE_HOME:-$HOME/.jcode}/config.toml}"
-grok_hooks="${ECKO_GROK_HOOKS_DIR:-${GROK_HOME:-$HOME/.grok}/hooks}"
-opencode_plugins="${ECKO_OPENCODE_PLUGINS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins}"
-empryo_hooks="${ECKO_EMPRYO_HOOKS_FILE:-$HOME/.empryo/hooks.json}"
-if [ -n "${ECKO_CODEX_HOOKS_FILE:-}" ]; then
-  codex_hooks="$ECKO_CODEX_HOOKS_FILE"
-elif [ -f "$PWD/.codex/hooks.json" ]; then
-  codex_hooks="$PWD/.codex/hooks.json"
-else
-  codex_hooks="${CODEX_HOME:-$HOME/.codex}/hooks.json"
+grok_hooks="$(ecko_env_value ECKO_GROK_HOOKS_DIR "${GROK_HOME:-$HOME/.grok}/hooks")"
+opencode_plugins="$(ecko_env_value ECKO_OPENCODE_PLUGINS_DIR "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins")"
+empryo_hooks="$(ecko_env_value ECKO_EMPRYO_HOOKS_FILE "$HOME/.empryo/hooks.json")"
+codex_hooks="$(ecko_env_value ECKO_CODEX_HOOKS_FILE)"
+if [ -z "$codex_hooks" ]; then
+  if [ -f "$PWD/.codex/hooks.json" ]; then
+    codex_hooks="$PWD/.codex/hooks.json"
+  else
+    codex_hooks="${CODEX_HOME:-$HOME/.codex}/hooks.json"
+  fi
 fi
-mcp_config="${ECKO_MCP_CONFIG_PATH:-$HOME/.claude.json}"
+mcp_config="$(ecko_env_value ECKO_MCP_CONFIG_PATH "$HOME/.claude.json")"
 
 reg() { [ -f "$1" ] && grep -qE "$2" "$1"; }
 

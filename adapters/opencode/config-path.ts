@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { booleanEnv } from "@ecko/shared/persona.ts";
+import { eckoEnvValue } from "@ecko/shared/ecko-env.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -23,7 +24,8 @@ function ancestors(start: string, stop: string | undefined): string[] {
  * ECKO_OPENCODE_CONFIG pins a single file for tests.
  */
 export function openCodeGlobalConfigPaths(env: Env = process.env, home: string = homedir()): string[] {
-  if (env.ECKO_OPENCODE_CONFIG) return [env.ECKO_OPENCODE_CONFIG];
+  const override = eckoEnvValue(env, "ECKO_OPENCODE_CONFIG");
+  if (override) return [override];
   const dir = globalConfigDir(env, home);
   return ["config.json", "opencode.json", "opencode.jsonc"].map((name) => join(dir, name));
 }
@@ -62,5 +64,5 @@ export function openCodeConfigLayers(opts: {
 
 /** Global OpenCode plugins directory. ECKO_OPENCODE_PLUGINS_DIR pins tests. */
 export function resolveOpenCodePluginsDir(env: Env = process.env, home: string = homedir()): string {
-  return env.ECKO_OPENCODE_PLUGINS_DIR || join(globalConfigDir(env, home), "plugins");
+  return eckoEnvValue(env, "ECKO_OPENCODE_PLUGINS_DIR") || join(globalConfigDir(env, home), "plugins");
 }
