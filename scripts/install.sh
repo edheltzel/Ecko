@@ -231,13 +231,20 @@ discard_rollback_copy() {
   PAYLOAD_ROLLBACK=""
 }
 
-# Detection mirrors the reconcilers' matchers (a JSON string holding a hook command under
-# adapters/claudecode/hooks/, or a scheme-free packages entry ending in adapters/pi), so a
-# host config that merely mentions a similar substring is never touched by refresh-all.
+registration_removal_pending() {
+  local rc=0
+  bun "$REPO_ROOT/$1" --remove --check >/dev/null 2>&1 || rc=$?
+  [ "$rc" -ne 0 ]
+}
+
 owned_skill_installed() {
   local entry target directory="$1" host="$2"
   for entry in "$directory"/ec[kh]o-mute "$directory"/ec[kh]o-mode; do
     [ -L "$entry" ] || continue
+    if command -v bun >/dev/null 2>&1; then
+      registration_removal_pending "adapters/$host/reconcile.ts"
+      return $?
+    fi
     target="$(readlink "$entry")"
     case "$target" in
       */adapters/"$host"/skills/"${entry##*/}"|*/adapters/"$host"/skills/"${entry##*/}"/) return 0 ;;
@@ -254,6 +261,10 @@ claudecode_commands_installed() {
   local entry target
   for entry in "$CLAUDE_COMMANDS_DIR"/ec[kh]o-voice.md "$CLAUDE_COMMANDS_DIR"/ec[kh]o-mute.md "$CLAUDE_COMMANDS_DIR"/ec[kh]o-mode.md; do
     [ -L "$entry" ] || continue
+    if command -v bun >/dev/null 2>&1; then
+      registration_removal_pending "adapters/claudecode/reconcile-commands.ts"
+      return $?
+    fi
     target="$(readlink "$entry" 2>/dev/null || true)"
     case "$target" in
       */adapters/claudecode/commands/ec[kh]o-voice.md|*/adapters/claudecode/commands/ec[kh]o-mute.md|*/adapters/claudecode/commands/ec[kh]o-mode.md) return 0 ;;

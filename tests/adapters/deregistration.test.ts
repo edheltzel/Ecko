@@ -344,3 +344,33 @@ test("Jcode preserves foreign commands mentioning its hook path", () => {
     expect(readFileSync(path, "utf8")).toBe(initial);
   }
 });
+
+for (const fixture of fixtures.filter(({ links }) => links.length > 0)) {
+  test(`${fixture.id}: uninstall inventory includes alias-linked registration leftovers`, () => {
+    const dir = home();
+    stubLifecycle(dir);
+    for (const [index, link] of fixture.links.entries()) {
+      const source = fixture.id === "omp" ? join(repo, "adapters/omp") : fixture.id === "opencode" && link.includes("plugins/") ? join(repo, "adapters/opencode/plugin.ts") : join(repo, "adapters", fixture.id, link.includes("commands/") ? "commands" : "skills", link.split("/").pop()!);
+      const alias = join(dir, `registration-alias-${index}`);
+      symlinkSync(source, alias);
+      mkdirSync(dirname(join(dir, link)), { recursive: true });
+      symlinkSync(alias, join(dir, link));
+    }
+    const before = snapshot(dir);
+    expect(fixture.scripts.some((script) => run(dir, `adapters/${fixture.id}/${script}`, ["--remove", "--check"]).exitCode === 3)).toBe(true);
+    const inventory = execute(dir, ["bash", join(repo, "scripts/install.sh"), "--list-installed"]);
+    expect(inventory.exitCode, inventory.stderr.toString()).toBe(0);
+    expect(inventory.stdout.toString().trim()).toBe(fixture.id);
+    const preview = execute(dir, ["bash", join(repo, "cli/ecko"), "uninstall", "--check"]);
+    expect(preview.exitCode, preview.stderr.toString()).toBe(0);
+    for (const link of fixture.links) expect(preview.stdout.toString()).toContain(join(dir, link));
+    expect(snapshot(dir)).toEqual(before);
+    const removed = execute(dir, ["bash", join(repo, "cli/ecko"), "uninstall"]);
+    expect(removed.exitCode, removed.stderr.toString()).toBe(0);
+    for (const [index, link] of fixture.links.entries()) {
+      expect(existsSync(join(dir, link))).toBe(false);
+      expect(lstatSync(join(dir, `registration-alias-${index}`)).isSymbolicLink()).toBe(true);
+    }
+    expect(execute(dir, ["bash", join(repo, "scripts/install.sh"), "--list-installed"]).stdout.toString()).toBe("");
+  });
+}

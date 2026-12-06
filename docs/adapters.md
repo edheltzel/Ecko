@@ -95,8 +95,11 @@ On installation, `scripts/install.sh` re-reconciles **every installed adapter** 
 of `--adapter`. Its `--check` mode aggregates the adapters' check modes plus the LaunchAgent
 plist paths. Codex and OpenCode follow the same contract.
 
-`scripts/install.sh --list-installed` prints each adapter id detected by its existing
+`scripts/install.sh --list-installed` prints each adapter id detected by its
 `*_installed` checks, one per line on stdout (empty when none are found), and exits 0.
+With Bun available, skill and Claude command symlink checks delegate to the reconciler's
+`--remove --check`, so aliased paths are identified by the same resolved ownership rules as
+removal. Unsafe registrations stay in the inventory so uninstall preflight can report them.
 Claude Code is included when either hooks or command symlinks are detected. Stale
 registrations are included; use `--check` to audit their paths. Listing returns before the
 linked-worktree warning, `launchctl`, or any host write. This supplies the adapter inventory
