@@ -19,6 +19,8 @@
 ecko_env_value() {
   local key="$1" legacy="ECHO_${1#ECKO_}" value
   if [ "${!key+x}" = x ]; then value="${!key}"; else value="${!legacy-}"; fi
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
   printf '%s' "${value:-${2-}}"
 }
 

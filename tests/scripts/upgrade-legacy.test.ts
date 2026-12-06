@@ -133,6 +133,24 @@ for (const registration of registrations) {
   }
 }
 
+test("status finds an OpenCode registration that lives only in the legacy-selected config", () => {
+  const { home, run } = sandbox();
+  const config = join(home, "selected/config.json");
+  put(config, JSON.stringify({ plugin: ["/old/clone/adapters/opencode/plugin.ts"] }));
+  const env = { ECHO_OPENCODE_CONFIG: config, ECHO_OPENCODE_PLUGINS_DIR: join(home, "selected/plugins") };
+  expect(run(["bash", join(repo, "scripts/install.sh"), "--list-installed"], env).out.split("\n")).toContain("opencode");
+  expect(run(["bash", join(repo, "scripts/status.sh")], env).out).toMatch(/OpenCode +registered/);
+});
+
+test("shell discovery and the Codex reconciler agree on a padded legacy hooks selector", () => {
+  const { home, run } = sandbox();
+  const hooks = join(home, "selected/hooks.json");
+  put(hooks, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "bun '/old/clone/adapters/codex/hook.ts'" }] }] } }));
+  const env = { ECHO_CODEX_HOOKS_FILE: `  ${hooks}  ` };
+  expect(run(["bash", join(repo, "scripts/install.sh"), "--list-installed"], env).out.split("\n")).toContain("codex");
+  expect(run(["bash", join(repo, "scripts/status.sh")], env).out).toMatch(/Codex +registered/);
+});
+
 for (const adapter of ["codex", "empryo", "grok"]) {
   test(`${adapter} derives skills from a legacy hooks selector when no skills selector is set`, () => {
     const { home, run } = sandbox();
