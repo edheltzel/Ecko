@@ -12,9 +12,9 @@
 // Idempotent: a second run finds every migratable key already present and
 // reports nothing. Never fails the install - an unusable config.json is
 // reported and left alone.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, basename, relative, resolve, sep, isAbsolute } from "node:path";
 import {
   ECKO_CONFIG_KEYS,
   canonicalEckoKey,
@@ -29,7 +29,7 @@ import {
 const SECRET_KEY = "ELEVENLABS_API_KEY";
 
 const home = process.env.HOME ?? homedir();
-const configFile = eckoConfigWritePath(home, process.env);
+const configFile = migrationDestination(eckoConfigWritePath(home, process.env));
 const legacyPaths = legacyEckoEnvPaths(home).filter((path) => existsSync(path));
 
 // Ecko no longer reads PORT from any dotenv file, and these two locations are
@@ -171,4 +171,37 @@ const secret = legacy[SECRET_KEY];
 if (secret !== undefined) {
   console.log(`> ${SECRET_KEY} stays in ${secret.source} - it is a secret and config.json rejects it.`);
   console.log("  Do not delete that file: it is where the daemon reads the key from.");
+}
+function resolveMigrationPath(path: string): string {
+  const absolute = resolve(path);
+  try {
+    return realpathSync(absolute);
+  } catch (error) {
+    if (!["ENOENT", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error;
+  }
+  try {
+    if (lstatSync(absolute).isSymbolicLink()) {
+      return resolveMigrationPath(resolve(dirname(absolute), readlinkSync(absolute)));
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return join(resolveMigrationPath(dirname(absolute)), basename(absolute));
+}
+function migrationDestination(path: string): string {
+  try {
+    const target = resolveMigrationPath(path);
+    for (const directory of [join(home, ".config/echo"), join(home, "Library/Application Support/echo")]) {
+      const root = resolveMigrationPath(directory);
+      const child = relative(root, target);
+      if (child === "" || (!isAbsolute(child) && child !== ".." && !child.startsWith(`..${sep}`))) {
+        console.error(`> Refusing config migration: ${path} resolves inside legacy Echo storage (${root}). Choose an Ecko destination outside that directory.`);
+        process.exit(1);
+      }
+    }
+    return target;
+  } catch (error) {
+    console.error(`> Refusing config migration: could not resolve ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
 }

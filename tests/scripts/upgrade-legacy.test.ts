@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, readdirSync, readlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -290,6 +290,81 @@ test("status ignores foreign legacy Grok JSON", () => {
   const { home, run } = sandbox();
   put(join(home, ".grok/hooks/echo-voice.json"), '{"command":"foreign-hook"}');
   expect(run(["bash", join(repo, "scripts/status.sh")]).out).toMatch(/Grok +not registered/);
+});
+
+for (const installer of [false, true]) {
+  test(`migration refuses an Ecko config directory symlink into Echo (installer: ${installer})`, () => {
+    const { home, run } = sandbox();
+    const legacy = join(home, ".config/echo");
+    const original = '{"ECHO_DEFAULT_TITLE":"Untouched"}';
+    put(join(legacy, "config.json"), original);
+    symlinkSync("echo", join(home, ".config/ecko"));
+    const args = installer ? ["bash", join(repo, "scripts/install.sh"), "--adapter", "none"] : [process.execPath, join(repo, "scripts/migrate-config.ts")];
+    const result = run(args);
+    expect(result.code).not.toBe(0);
+    expect(result.err).toMatch(/refus.*legacy Echo/i);
+    expect(readFileSync(join(legacy, "config.json"), "utf8")).toBe(original);
+    expect(readdirSync(legacy)).toEqual(["config.json"]);
+    expect(readlinkSync(join(home, ".config/ecko"))).toBe("echo");
+  });
+}
+
+for (const existing of [false, true]) {
+  test(`migration writes through a safe config file symlink (target exists: ${existing})`, () => {
+    const { home, run } = sandbox();
+    const current = join(home, ".config/ecko/config.json");
+    const target = join(home, "dotfiles/ecko.json");
+    const original = '{"ECHO_DEFAULT_TITLE":"Dotfiles"}';
+    put(join(home, ".config/ecko/.env"), "PORT=18768\n");
+    if (existing) put(target, original);
+    symlinkSync("../../dotfiles/ecko.json", current);
+    const result = run([process.execPath, join(repo, "scripts/migrate-config.ts")]);
+    expect(result.code).toBe(0);
+    expect(lstatSync(current).isSymbolicLink()).toBe(true);
+    expect(readlinkSync(current)).toBe("../../dotfiles/ecko.json");
+    expect(JSON.parse(readFileSync(target, "utf8"))).toEqual(existing ? { ECKO_DEFAULT_TITLE: "Dotfiles", PORT: "18768" } : { PORT: "18768" });
+    if (existing) expect(readFileSync(`${target}.bak`, "utf8")).toBe(original);
+    const before = readFileSync(target, "utf8");
+    expect(run([process.execPath, join(repo, "scripts/migrate-config.ts")]).code).toBe(0);
+    expect(readFileSync(target, "utf8")).toBe(before);
+  });
+}
+
+for (const destination of ["file-link", "parent-link", "missing-target", "explicit", "support-link"]) {
+  test(`migration refuses legacy Echo storage through ${destination}`, () => {
+    const { home, run } = sandbox();
+    const legacy = join(home, destination === "support-link" ? "Library/Application Support/echo" : ".config/echo");
+    const original = '{"ECHO_DEFAULT_TITLE":"Untouched"}';
+    put(join(legacy, "config.json"), original);
+    put(join(home, ".config/ecko/.env"), "PORT=18768\n");
+    const current = join(home, ".config/ecko/config.json");
+    const env: Record<string, string> = {};
+    if (destination === "parent-link") {
+      symlinkSync(legacy, join(home, "selected"));
+      symlinkSync(join(home, "selected/config.json"), current);
+    } else if (destination === "explicit") {
+      env.ECKO_CONFIG_FILE = join(legacy, "config.json");
+    } else {
+      symlinkSync(join(legacy, destination === "missing-target" ? "nested/missing.json" : "config.json"), current);
+    }
+    const result = run([process.execPath, join(repo, "scripts/migrate-config.ts")], env);
+    expect(result.code).not.toBe(0);
+    expect(result.err).toMatch(/refus.*legacy Echo/i);
+    expect(readFileSync(join(legacy, "config.json"), "utf8")).toBe(original);
+    expect(readdirSync(legacy)).toEqual(["config.json"]);
+    if (destination !== "explicit") expect(lstatSync(current).isSymbolicLink()).toBe(true);
+  });
+}
+
+test("installer rejects an unsafe migration destination before copying legacy state", () => {
+  const { home, run } = sandbox();
+  put(join(home, ".config/echo/config.json"), '{"ECHO_DEFAULT_TITLE":"Untouched"}');
+  put(join(home, "Library/Application Support/echo/mute.json"), '{"muted":true}');
+  symlinkSync("echo", join(home, ".config/ecko"));
+  const result = run(["bash", join(repo, "scripts/install.sh"), "--adapter", "none"]);
+  expect(result.code).not.toBe(0);
+  expect(result.err).toMatch(/refus.*legacy Echo/i);
+  expect(existsSync(join(home, "Library/Application Support/ecko"))).toBe(false);
 });
 
 

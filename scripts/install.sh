@@ -428,8 +428,8 @@ preflight() {
   fi
 
   migrate_echo_config_dir
-  migrate_echo_state
   migrate_legacy_config
+  migrate_echo_state
   link_workspace
 
   case "$ADAPTER" in
