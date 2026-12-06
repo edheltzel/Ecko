@@ -560,13 +560,21 @@ function cleanupAudioTempDir(dir: string): void {
   }
 }
 
+const playbackSignal = new AsyncLocalStorage<AbortSignal>();
+
 function waitForProcess(proc: ReturnType<typeof spawn>, label: string, timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
+    const signal = playbackSignal.getStore();
     let settled = false;
+    const cancel = () => {
+      proc.kill();
+      finish(new Error(`${label} cancelled by the playback watchdog`));
+    };
     const finish = (error?: Error) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
+      signal?.removeEventListener('abort', cancel);
       if (error) reject(error);
       else resolve();
     };
@@ -581,6 +589,8 @@ function waitForProcess(proc: ReturnType<typeof spawn>, label: string, timeoutMs
       if (code === 0) finish();
       else finish(new Error(`${label} exited with code ${code}`));
     });
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once: true });
   });
 }
 
@@ -1463,6 +1473,7 @@ export async function speakWithFallback(
   const attempts: SpeakAttempt[] = [];
 
   for (const providerName of providerOrder) {
+    if (playbackSignal.getStore()?.aborted) break;
     const provider = providers[providerName];
     if (!provider) continue;
 
@@ -1829,7 +1840,7 @@ interface NotifyJobPayload {
 }
 
 const playQueue = new PlayQueue<NotifyJobPayload>({
-  player: async (job) => {
+  player: (job, signal) => playbackSignal.run(signal, async () => {
     const p = job.payload;
     markPlaybackPlaying(p.requestId);
     const result = await speakNotification(p.message, p.voiceId, p.voiceSettings, p.sessionId, p.requestId, p.speakMode, p.soundSlot);
@@ -1851,7 +1862,7 @@ const playQueue = new PlayQueue<NotifyJobPayload>({
       : "speech provider failed";
     markPlaybackCompleted(p.requestId, result.success, failureDetail);
     log('info', `✅ Notification delivered`, { requestId: p.requestId, sessionId: p.sessionId ?? undefined });
-  },
+  }),
   onDisposition: (job, disposition, reason) => {
     markPlaybackFailed(job.id, `${disposition}: ${reason}`);
     log('info', `⏭️  Notification ${disposition} (${reason})`, { requestId: job.id, sessionId: job.sessionId ?? undefined });

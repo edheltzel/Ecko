@@ -193,7 +193,8 @@ queue and can never delay or supersede a queued voice line. Queued voice lines c
 newest-per-session (an older *queued* line from the same `session_id` is replaced and
 recorded `superseded` - its banner already showed) and age out (`dropped-stale`) past
 `ECKO_PLAY_QUEUE_AGE_CAP_MS`; a hung player is bounded by the queue's watchdog
-(`ECKO_PLAY_QUEUE_PLAYER_TIMEOUT_MS`). Knobs in [`configuration.md`](configuration.md).
+(`ECKO_PLAY_QUEUE_PLAYER_TIMEOUT_MS`), which stops its sound and lets it settle before the
+next line starts. Knobs in [`configuration.md`](configuration.md).
 
 *Compatibility note (pre-Phase-2 callers):* the response stays 2xx, so `response.ok`
 remains `true` and callers that treat any 2xx as success - including the shipped adapters,
