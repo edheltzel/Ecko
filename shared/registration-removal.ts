@@ -2,6 +2,25 @@ import { chmodSync, lstatSync, readFileSync, realpathSync, renameSync, statSync,
 import { join, dirname, resolve } from "node:path";
 import { planLegacySymlinkPrune, type LegacyLinkPlan } from "./owned-symlink.ts";
 
+export function registrationCommandPath(command: unknown): string | null {
+  if (typeof command !== "string") return null;
+  const words: string[] = [];
+  let rest = command.trim();
+  while (rest) {
+    const token = /^(?:'[^']*'|"(?:\\[\s\S]|[^"\\$`])*"|\\[\s\S]|[^\s'"\\;&|<>()$`])+/.exec(rest)?.[0];
+    if (!token) return null;
+    words.push(token.replace(/'([^']*)'|"((?:\\[\s\S]|[^"\\])*)"|\\([\s\S])/g, (_, single, double, escaped) =>
+      single ?? (double === undefined ? escaped : double.replace(/\\(["\\$`])/g, "$1")),
+    ));
+    rest = rest.slice(token.length);
+    if (rest && !/^\s/.test(rest)) return null;
+    rest = rest.trimStart();
+  }
+  if (/(^|\/)bun$/.test(words[0] ?? "")) return words[words[1] === "run" ? 2 : 1] ?? null;
+  return words.length === 1 ? words[0]! : null;
+}
+
+
 export type RegistrationFileRemoval = { path: string; update: (text: string) => string | null };
 
 export function jsonRegistrationRemoval(update: (doc: Record<string, any>) => void): (text: string) => string {

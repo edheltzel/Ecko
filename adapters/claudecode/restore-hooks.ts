@@ -7,12 +7,16 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations } from "@ecko/shared/extension.ts";
+import { registrationCommandPath } from "@ecko/shared/registration-removal.ts";
 const ADAPTER_HOOK_RE = /\/adapters\/claudecode\/hooks\/[^/]+\.hook\.ts$/;
 if (process.argv.includes("--remove")) {
   removeRegistrations({
     check: process.argv.includes("--check"),
     files: [{ path: process.env.PAI_SETTINGS_PATH || join(homedir(), ".claude/settings.json"), update: jsonRegistrationRemoval((doc) => {
-      pruneHookCommands(doc, (command) => typeof command === "string" && (ADAPTER_HOOK_RE.test(command) || command === join(homedir(), ".claude/hooks/VoiceCompletion.hook.ts")));
+      pruneHookCommands(doc, (command) => {
+        const path = registrationCommandPath(command);
+        return path !== null && (ADAPTER_HOOK_RE.test(path) || path === join(homedir(), ".claude/hooks/VoiceCompletion.hook.ts"));
+      });
     }) }],
   });
 }
@@ -68,10 +72,11 @@ for (const [event, entries] of Object.entries(settings.hooks)) {
   for (const entry of entries) {
     if (!Array.isArray(entry.hooks)) continue;
     for (const hook of [...entry.hooks]) {
-      if (!ADAPTER_HOOK_RE.test(hook.command)) continue;
+      const path = registrationCommandPath(hook.command);
+      if (path === null || !ADAPTER_HOOK_RE.test(path)) continue;
       let real: string | null = null;
       try {
-        real = realpathSync(hook.command);
+        real = realpathSync(path);
       } catch {
         real = null; // dead path
       }

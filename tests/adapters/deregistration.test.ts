@@ -300,3 +300,47 @@ for (const globalInstalled of [false, true]) {
     expect(execute(dir, ["bash", join(repo, "scripts/install.sh"), "--list-installed"], project).stdout.toString()).toBe("");
   });
 }
+
+for (const id of ["empryo", "codex", "grok", "claudecode"]) {
+  test(`${id}: removes only the actual hook script argument, not foreign command text`, () => {
+    const dir = home();
+    const marker = id === "claudecode" ? "adapters/claudecode/hooks/Old.hook.ts" : `adapters/${id}/hook.ts`;
+    const file = id === "grok" ? ".grok/hooks/ecko-voice.json" : id === "claudecode" ? ".claude/settings.json" : `.${id}/hooks.json`;
+    const path = join(dir, file);
+    const foreign = [
+      `bun /tools/${marker}-helper.ts`,
+      `logger ${marker}`,
+      `logger /tools/${marker}`,
+      `bun /tools/not-${marker}`,
+    ].map((command) => ({ type: "command", command }));
+    const owned = [
+      `bun '/gone/old clone/${marker}'`,
+      `bun "/gone/old clone/${marker}"`,
+      `bun '/gone/old'\\''s clone/${marker}'`,
+      `bun /gone/${marker} --legacy`,
+    ].map((command) => ({ type: "command", command }));
+    put(path, pretty({ hooks: { Stop: [{ hooks: [...foreign, ...owned] }] }, keep: true }));
+    const script = `adapters/${id}/${id === "claudecode" ? "restore-hooks.ts" : "reconcile.ts"}`;
+    const before = snapshot(dir);
+    expect(run(dir, script, ["--remove", "--check"]).exitCode).toBe(3);
+    expect(snapshot(dir)).toEqual(before);
+    expect(run(dir, script, ["--remove"]).exitCode).toBe(0);
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ hooks: { Stop: [{ hooks: foreign }] }, keep: true });
+    const removed = snapshot(dir);
+    expect(run(dir, script, ["--remove", "--check"]).exitCode).toBe(0);
+    expect(run(dir, script, ["--remove"]).exitCode).toBe(0);
+    expect(snapshot(dir)).toEqual(removed);
+  });
+}
+
+test("Jcode preserves foreign commands mentioning its hook path", () => {
+  const dir = home();
+  const path = join(dir, ".jcode/config.toml");
+  for (const command of ["bun /tools/adapters/jcode/hook.ts-helper.ts", "logger adapters/jcode/hook.ts", "logger /tools/adapters/jcode/hook.ts"]) {
+    const initial = `[hooks]\nturn_end = ${JSON.stringify(command)}\n`;
+    put(path, initial);
+    expect(run(dir, "adapters/jcode/reconcile.ts", ["--remove", "--check"]).exitCode).toBe(0);
+    expect(run(dir, "adapters/jcode/reconcile.ts", ["--remove"]).exitCode).toBe(0);
+    expect(readFileSync(path, "utf8")).toBe(initial);
+  }
+});

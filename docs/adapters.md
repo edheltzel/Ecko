@@ -69,8 +69,9 @@ A conforming registration:
 5. **Edits through symlinks** - if the host config may be a symlink (e.g. into a dotfiles
    repo), write by atomically replacing the resolved real file, never the symlink itself.
 6. **Supports `--remove`** - removes only registrations matched by the same ownership rules,
-   including stale and pre-rename Echo variants. Foreign entries and foreign occupants of owned
-   names remain untouched. `--remove --check` exits 0 when absent, 3 when removal is pending,
+   including stale and pre-rename Echo variants. Hook ownership matches the actual script token
+   with an exact path boundary, never a path mentioned by another command or a filename prefix.
+   Foreign entries and foreign occupants of owned names remain untouched. `--remove --check` exits 0 when absent, 3 when removal is pending,
    and 2 when the config cannot be safely edited; it never writes. Repeated removal is a no-op.
 
 `cli/ecko uninstall` uses `install.sh --list-installed` to discover registrations, including

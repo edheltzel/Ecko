@@ -124,7 +124,8 @@ function isEckoOwnedHook(command: string): boolean {
     }
   }
 
-  const path = program ?? command.trim();
+  if (program === null) return false;
+  const path = program;
   if (!path || !ECKO_HOOK_SPELLING.test(path.replaceAll("\\", "/"))) return false;
 
   try {

@@ -24,6 +24,7 @@ import {
   planOwnedSymlink,
 } from "@ecko/shared/owned-symlink.ts";
 import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations, skillRemovalPlans } from "@ecko/shared/extension.ts";
+import { registrationCommandPath } from "@ecko/shared/registration-removal.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -75,7 +76,8 @@ function canonicalHookPath(): string {
 }
 
 function isEckoCommand(command: unknown): boolean {
-  return typeof command === "string" && command.includes(MARKER);
+    const path = registrationCommandPath(command);
+      return path !== null && (path === MARKER || path.endsWith(`/${MARKER}`));
 }
 
 function desiredHook(command: string, timeout: number): HookEntry {

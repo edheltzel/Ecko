@@ -35,6 +35,7 @@ import {
   planOwnedSymlink,
 } from "@ecko/shared/owned-symlink.ts";
 import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations, skillRemovalPlans } from "@ecko/shared/extension.ts";
+import { registrationCommandPath } from "@ecko/shared/registration-removal.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -106,7 +107,10 @@ function desiredDocument(hookPath: string): { text: string } {
 }
 
 function looksLikeEckoGrokHook(text: string): boolean {
-  return text.includes("adapters/grok/hook.ts");
+  const doc = JSON.parse(text);
+  return Object.values(doc?.hooks ?? {}).some((groups) => Array.isArray(groups) && groups.some((group) =>
+    Array.isArray(group?.hooks) && group.hooks.some((hook: { command?: unknown } | null) => isEckoCommand(hook?.command)),
+  ));
 }
 
 const hooksDir = resolveHooksDir();
@@ -116,7 +120,7 @@ if (process.argv.includes("--remove")) {
     files: [OWNED_FILENAME, LEGACY_FILENAME].map((name) => ({ path: join(hooksDir, name), update: (text: string) => {
       if (!looksLikeEckoGrokHook(text)) return text;
       const output = jsonRegistrationRemoval((doc) => {
-        pruneHookCommands(doc, (command) => typeof command === "string" && looksLikeEckoGrokHook(command));
+        pruneHookCommands(doc, isEckoCommand);
         if (doc.hooks && Object.keys(doc.hooks).length === 0) delete doc.hooks;
       })(text);
       return Object.keys(JSON.parse(output)).length === 0 ? null : output;
@@ -240,6 +244,12 @@ if (existingText === null || existingText !== desired.text) {
     // Best-effort mode bits.
   }
 }
+
+function isEckoCommand(command: unknown): boolean {
+  const path = registrationCommandPath(command);
+  return path !== null && /(^|\/)adapters\/grok\/hook\.ts$/.test(path);
+}
+
 
 for (const plan of skills) applyOwnedSymlink(plan);
 for (const plan of legacySkills) applyLegacySymlinkPrune(plan);
