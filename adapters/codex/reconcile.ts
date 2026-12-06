@@ -140,7 +140,10 @@ const hooksFile = existsSync(resolveHooksFile()) ? realpathSync(resolveHooksFile
 if (process.argv.includes("--remove")) {
   removeRegistrations({
     check: CHECK_ONLY,
-    files: [{ path: hooksFile, update: jsonRegistrationRemoval((doc) => pruneHookCommands(doc, isEckoCommand)) }],
+    files: [...new Set(process.env.ECKO_CODEX_HOOKS_FILE?.trim()
+      ? [hooksFile]
+      : [hooksFile, join(process.env.CODEX_HOME?.trim() || join(homedir(), ".codex"), "hooks.json")])]
+      .map((path) => ({ path, update: jsonRegistrationRemoval((doc) => pruneHookCommands(doc, isEckoCommand)) })),
     links: skillRemovalPlans(skillsDir(), "codex"),
   });
 }

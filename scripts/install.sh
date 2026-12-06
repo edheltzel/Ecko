@@ -301,26 +301,23 @@ grok_installed() {
   owned_skill_installed "${ECKO_GROK_SKILLS_DIR:-$(dirname "$GROK_HOOKS")/skills}" grok
 }
 
-# Codex hooks live in a single hooks.json (project .codex/hooks.json or ~/.codex/hooks.json).
-codex_hooks_file() {
+codex_hooks_files() {
   if [ -n "${ECKO_CODEX_HOOKS_FILE:-}" ]; then
     printf '%s\n' "$ECKO_CODEX_HOOKS_FILE"
     return 0
   fi
-  if [ -f "$REPO_ROOT/.codex/hooks.json" ]; then
-    printf '%s\n' "$REPO_ROOT/.codex/hooks.json"
-    return 0
-  fi
-  printf '%s\n' "${CODEX_HOME:-$HOME/.codex}/hooks.json"
+  printf '%s\n' "$PWD/.codex/hooks.json" "${CODEX_HOME:-$HOME/.codex}/hooks.json"
 }
 
 codex_installed() {
   local f skills
-  f="$(codex_hooks_file)"
   skills="${CODEX_HOME:-$HOME/.codex}/skills"
-  [ -n "${ECKO_CODEX_HOOKS_FILE:-}" ] && skills="$(dirname "$f")/skills"
+  [ -n "${ECKO_CODEX_HOOKS_FILE:-}" ] && skills="$(dirname "$ECKO_CODEX_HOOKS_FILE")/skills"
   owned_skill_installed "${ECKO_CODEX_SKILLS_DIR:-$skills}" codex && return 0
-  [ -f "$f" ] && grep -qE 'adapters/codex/hook\.ts' "$f"
+  while IFS= read -r f; do
+    [ -f "$f" ] && grep -qE 'adapters/codex/hook\.ts' "$f" && return 0
+  done < <(codex_hooks_files)
+  return 1
 }
 
 opencode_installed() {

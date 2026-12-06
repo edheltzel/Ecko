@@ -12,12 +12,12 @@ const scripts = [...new Set(process.argv.slice(2).filter((arg) => arg !== "--che
 });
 let pending = false;
 for (const script of scripts) {
-  const result = Bun.spawnSync([process.execPath, join(root, script), "--remove", "--check"], { cwd: root, stdout: "inherit", stderr: "inherit" });
+  const result = Bun.spawnSync([process.execPath, join(root, script), "--remove", "--check"], { cwd: process.cwd(), stdout: "inherit", stderr: "inherit" });
   if (result.exitCode !== 0 && result.exitCode !== 3) process.exit(result.exitCode || 2);
   pending ||= result.exitCode === 3;
 }
 if (check) process.exit(pending ? 3 : 0);
 for (const script of scripts) {
-  const result = Bun.spawnSync([process.execPath, join(root, script), "--remove"], { cwd: root, stdout: "inherit", stderr: "inherit" });
+  const result = Bun.spawnSync([process.execPath, join(root, script), "--remove"], { cwd: process.cwd(), stdout: "inherit", stderr: "inherit" });
   if (result.exitCode !== 0) process.exit(result.exitCode || 2);
 }

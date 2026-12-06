@@ -142,9 +142,9 @@ describe("deregistration ownership", () => {
     expect(JSON.parse(readFileSync(real, "utf8"))).toEqual({ hooks: { Stop: [{ hooks: [foreignHook] }] }, keep: true });
   });
 });
-function execute(dir: string, command: string[]) {
+function execute(dir: string, command: string[], cwd = dir) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ECKO_|ECHO_|PAI_SETTINGS_PATH|PI_SETTINGS_PATH|OMP_EXTENSIONS_DIR|JCODE_|GROK_HOME|CODEX_HOME|XDG_CONFIG_HOME)/.test(key)));
-  return Bun.spawnSync(command, { cwd: dir, env: { ...env, HOME: dir, XDG_CONFIG_HOME: join(dir, ".config"), ECKO_CONFIG_FILE: join(dir, ".config/ecko/config.json"), ECKO_SHIM_SYSTEM_PREFIX: join(dir, "system-bin"), ECKO_SKIP_WORKSPACE_LINK: "1", PATH: `${join(dir, "bin")}:${process.env.PATH}` }, stdout: "pipe", stderr: "pipe" });
+  return Bun.spawnSync(command, { cwd, env: { ...env, HOME: dir, XDG_CONFIG_HOME: join(dir, ".config"), ECKO_CONFIG_FILE: join(dir, ".config/ecko/config.json"), ECKO_SHIM_SYSTEM_PREFIX: join(dir, "system-bin"), ECKO_SKIP_WORKSPACE_LINK: "1", PATH: `${join(dir, "bin")}:${process.env.PATH}` }, stdout: "pipe", stderr: "pipe" });
 }
 function stubLifecycle(dir: string): void {
   for (const name of ["launchctl", "lsof"]) {
@@ -268,4 +268,35 @@ test("OpenCode prunes every global plugin layer, preserving foreign tuple option
 });
 function test(name: string, body: () => void): void {
   bunTest(name, body, 30_000);
+}
+
+for (const globalInstalled of [false, true]) {
+  test(`Codex uninstall from an external project removes local hooks and global hooks (${globalInstalled})`, () => {
+    const dir = home();
+    const project = join(dir, "external-project");
+    const local = join(project, ".codex/hooks.json");
+    const global = join(dir, ".codex/hooks.json");
+    const initial = pretty({ hooks: { Stop: [{ hooks: [foreignHook] }] }, keep: true });
+    stubLifecycle(dir);
+    put(local, initial);
+    put(global, initial);
+    if (globalInstalled) expect(run(dir, "adapters/codex/reconcile.ts").exitCode).toBe(0);
+    const installed = execute(dir, [process.execPath, join(repo, "adapters/codex/reconcile.ts")], project);
+    expect(installed.exitCode, installed.stderr.toString()).toBe(0);
+    expect(readFileSync(local, "utf8")).toContain("adapters/codex/hook.ts");
+    for (const skill of ["ecko-mute", "ecko-mode"]) rmSync(join(dir, ".codex/skills", skill));
+    const inventory = execute(dir, ["bash", join(repo, "scripts/install.sh"), "--list-installed"], project);
+    expect(inventory.stdout.toString().trim()).toBe("codex");
+    const before = snapshot(dir);
+    const preview = execute(dir, ["bash", join(repo, "cli/ecko"), "uninstall", "--check"], project);
+    expect(preview.exitCode, preview.stderr.toString()).toBe(0);
+    expect(preview.stdout.toString()).toContain(local);
+    if (globalInstalled) expect(preview.stdout.toString()).toContain(global);
+    expect(snapshot(dir)).toEqual(before);
+    const removed = execute(dir, ["bash", join(repo, "cli/ecko"), "uninstall"], project);
+    expect(removed.exitCode, removed.stderr.toString()).toBe(0);
+    expect(readFileSync(local, "utf8")).toBe(initial);
+    expect(readFileSync(global, "utf8")).toBe(initial);
+    expect(execute(dir, ["bash", join(repo, "scripts/install.sh"), "--list-installed"], project).stdout.toString()).toBe("");
+  });
 }
