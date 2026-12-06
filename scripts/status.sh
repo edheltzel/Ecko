@@ -139,23 +139,23 @@ harness() {
   else row "$1" "$(dim "not registered")"; fi
 }
 
-claude_settings="${PAI_SETTINGS_PATH:-$HOME/.claude/settings.json}"
-pi_settings="${PI_SETTINGS_PATH:-$HOME/.pi/agent/settings.json}"
-omp_ext="${OMP_EXTENSIONS_DIR:-$HOME/.omp/agent/extensions}"
-jcode_config="${JCODE_CONFIG_PATH:-${JCODE_HOME:-$HOME/.jcode}/config.toml}"
-grok_hooks="$(ecko_path_value ECKO_GROK_HOOKS_DIR "${GROK_HOME:-$HOME/.grok}/hooks")"
-opencode_plugins="$(ecko_path_value ECKO_OPENCODE_PLUGINS_DIR "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins")"
+claude_settings="$(ecko_path_value PAI_SETTINGS_PATH "$HOME/.claude/settings.json")"
+pi_settings="$(ecko_path_value PI_SETTINGS_PATH "$HOME/.pi/agent/settings.json")"
+omp_ext="$(ecko_path_value OMP_EXTENSIONS_DIR "$HOME/.omp/agent/extensions")"
+jcode_config="$(ecko_path_value JCODE_CONFIG_PATH "$(ecko_path_value JCODE_HOME "$HOME/.jcode")/config.toml")"
+grok_hooks="$(ecko_path_value ECKO_GROK_HOOKS_DIR "$(ecko_path_value GROK_HOME "$HOME/.grok")/hooks")"
+opencode_plugins="$(ecko_path_value ECKO_OPENCODE_PLUGINS_DIR "$(ecko_path_value XDG_CONFIG_HOME "$HOME/.config")/opencode/plugins")"
 empryo_hooks="$(ecko_path_value ECKO_EMPRYO_HOOKS_FILE "$HOME/.empryo/hooks.json")"
 codex_hooks="$(ecko_path_value ECKO_CODEX_HOOKS_FILE)"
 if [ -z "$codex_hooks" ]; then
   if [ -f "$PWD/.codex/hooks.json" ]; then
     codex_hooks="$PWD/.codex/hooks.json"
   else
-    codex_hooks="${CODEX_HOME:-$HOME/.codex}/hooks.json"
+    codex_hooks="$(ecko_path_value CODEX_HOME "$HOME/.codex")/hooks.json"
   fi
 fi
 mcp_config="$(ecko_path_value ECKO_MCP_CONFIG_PATH "$HOME/.claude.json")"
-opencode_dir="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+opencode_dir="$(ecko_path_value XDG_CONFIG_HOME "$HOME/.config")/opencode"
 
 opencode_registered() {
   local config

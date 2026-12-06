@@ -9,21 +9,11 @@ import { fileURLToPath } from "node:url";
 import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations } from "@ecko/shared/extension.ts";
 import { registrationCommandPath } from "@ecko/shared/registration-removal.ts";
 const ADAPTER_HOOK_RE = /\/adapters\/claudecode\/hooks\/[^/]+\.hook\.ts$/;
-if (process.argv.includes("--remove")) {
-  removeRegistrations({
-    check: process.argv.includes("--check"),
-    files: [{ path: process.env.PAI_SETTINGS_PATH || join(homedir(), ".claude/settings.json"), update: jsonRegistrationRemoval((doc) => {
-      pruneHookCommands(doc, (command) => {
-        const path = registrationCommandPath(command);
-        return path !== null && (ADAPTER_HOOK_RE.test(path) || path === join(homedir(), ".claude/hooks/VoiceCompletion.hook.ts"));
-      });
-    }) }],
-  });
-}
+removeAdapterRegistrations(ADAPTER_HOOK_RE);
 
 
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
-const SETTINGS_PATH = process.env.PAI_SETTINGS_PATH || join(homedir(), ".claude/settings.json");
+const SETTINGS_PATH = process.env.PAI_SETTINGS_PATH?.trim() || join(homedir(), ".claude/settings.json");
 const REPO_HOOKS_DIR = join(ADAPTER_DIR, "hooks");
 
 const VOICE_GATE_CMD = join(REPO_HOOKS_DIR, "VoiceGate.hook.ts");
@@ -248,3 +238,18 @@ if (mode !== 0o600) {
 }
 
 console.log(log.join("\n"));
+
+
+function removeAdapterRegistrations(ADAPTER_HOOK_RE: RegExp) {
+if (process.argv.includes("--remove")) {
+  removeRegistrations({
+    check: process.argv.includes("--check"),
+    files: [{ path: process.env.PAI_SETTINGS_PATH?.trim() || join(homedir(), ".claude/settings.json"), update: jsonRegistrationRemoval((doc) => {
+      pruneHookCommands(doc, (command) => {
+        const path = registrationCommandPath(command);
+        return path !== null && (ADAPTER_HOOK_RE.test(path) || path === join(homedir(), ".claude/hooks/VoiceCompletion.hook.ts"));
+      });
+    }) }],
+  });
+}
+}

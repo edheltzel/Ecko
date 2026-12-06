@@ -41,17 +41,18 @@ PAYLOAD_ROLLBACK=""
 # Legacy labels this run migrated, and where their plists were kept.
 MIGRATED_LEGACY=()
 MIGRATED_BACKUPS=()
-CLAUDE_SETTINGS="${PAI_SETTINGS_PATH:-$HOME/.claude/settings.json}"
+CLAUDE_SETTINGS="$(ecko_path_value PAI_SETTINGS_PATH "$HOME/.claude/settings.json")"
 CLAUDE_COMMANDS_DIR="$(ecko_path_value ECKO_CLAUDE_COMMANDS_DIR "$HOME/.claude/commands")"
-PI_SETTINGS="${PI_SETTINGS_PATH:-$HOME/.pi/agent/settings.json}"
+PI_SETTINGS="$(ecko_path_value PI_SETTINGS_PATH "$HOME/.pi/agent/settings.json")"
 CLAUDE_MCP_CONFIG="$(ecko_path_value ECKO_MCP_CONFIG_PATH "$HOME/.claude.json")"
-JCODE_CONFIG="${JCODE_CONFIG_PATH:-${JCODE_HOME:-$HOME/.jcode}/config.toml}"
+JCODE_CONFIG="$(ecko_path_value JCODE_CONFIG_PATH "$(ecko_path_value JCODE_HOME "$HOME/.jcode")/config.toml")"
 # adapters/omp/reconcile.ts honors the same override, so detection and reconcile agree.
-OMP_EXTENSIONS="${OMP_EXTENSIONS_DIR:-$HOME/.omp/agent/extensions}"
+OMP_EXTENSIONS="$(ecko_path_value OMP_EXTENSIONS_DIR "$HOME/.omp/agent/extensions")"
 # adapters/grok/reconcile.ts honors GROK_HOME / ECKO_GROK_HOOKS_DIR the same way.
-GROK_HOOKS="$(ecko_path_value ECKO_GROK_HOOKS_DIR "${GROK_HOME:-$HOME/.grok}/hooks")"
-OPENCODE_COMMANDS="$(ecko_path_value ECKO_OPENCODE_COMMANDS_DIR "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/commands")"
-OPENCODE_PLUGINS="$(ecko_path_value ECKO_OPENCODE_PLUGINS_DIR "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins")"
+GROK_HOOKS="$(ecko_path_value ECKO_GROK_HOOKS_DIR "$(ecko_path_value GROK_HOME "$HOME/.grok")/hooks")"
+OPENCODE_CONFIG_DIR="$(ecko_path_value XDG_CONFIG_HOME "$HOME/.config")/opencode"
+OPENCODE_COMMANDS="$(ecko_path_value ECKO_OPENCODE_COMMANDS_DIR "$OPENCODE_CONFIG_DIR/commands")"
+OPENCODE_PLUGINS="$(ecko_path_value ECKO_OPENCODE_PLUGINS_DIR "$OPENCODE_CONFIG_DIR/plugins")"
 CODEX_HOOKS_FILE="$(ecko_path_value ECKO_CODEX_HOOKS_FILE)"
 ADAPTER="none"
 CHECK_ONLY=0
@@ -308,12 +309,12 @@ codex_hooks_files() {
     printf '%s\n' "$CODEX_HOOKS_FILE"
     return 0
   fi
-  printf '%s\n' "$PWD/.codex/hooks.json" "${CODEX_HOME:-$HOME/.codex}/hooks.json"
+  printf '%s\n' "$PWD/.codex/hooks.json" "$(ecko_path_value CODEX_HOME "$HOME/.codex")/hooks.json"
 }
 
 codex_installed() {
   local f skills
-  skills="${CODEX_HOME:-$HOME/.codex}/skills"
+  skills="$(ecko_path_value CODEX_HOME "$HOME/.codex")/skills"
   [ -n "$CODEX_HOOKS_FILE" ] && skills="$(dirname "$CODEX_HOOKS_FILE")/skills"
   owned_skill_installed "$(ecko_path_value ECKO_CODEX_SKILLS_DIR "$skills")" codex && return 0
   while IFS= read -r f; do
@@ -327,7 +328,7 @@ opencode_installed() {
   for entry in "$OPENCODE_PLUGINS"/ec[kh]o-voice.ts "$OPENCODE_COMMANDS"/ec[kh]o-mute.md "$OPENCODE_COMMANDS"/ec[kh]o-mode.md; do
     [ -L "$entry" ] && return 0
   done
-  for config in "$(ecko_path_value ECKO_OPENCODE_CONFIG "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/config.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.jsonc")"; do
+  for config in "$(ecko_path_value ECKO_OPENCODE_CONFIG "$OPENCODE_CONFIG_DIR/config.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "$OPENCODE_CONFIG_DIR/opencode.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "$OPENCODE_CONFIG_DIR/opencode.jsonc")"; do
     [ -f "$config" ] && grep -qE 'adapters/opencode/plugin\.ts"' "$config" && return 0
   done
   return 1

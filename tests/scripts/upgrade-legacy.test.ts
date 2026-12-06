@@ -178,3 +178,95 @@ for (const selector of ["ECKO_CONFIG_FILE", "ECHO_CONFIG_FILE"]) {
   });
 }
 
+for (const registration of registrations) {
+  for (const canonical of [false, true]) {
+    test(`${registration.adapter} removes padded registration selectors (canonical: ${canonical})`, () => {
+      const { home, run } = sandbox();
+      const selected = join(home, "selected");
+      const env = Object.fromEntries(registration.selectors.map((selector, index) => [
+        `${canonical ? "ECKO" : "ECHO"}_${selector}`, ` \t${join(selected, registration.paths[index]!)} \t`,
+      ]));
+      const artifact = join(selected, registration.artifact);
+      if (["opencode", "claudecode"].includes(registration.adapter)) {
+        mkdirSync(dirname(artifact), { recursive: true });
+        symlinkSync(`/old/clone/${registration.marker}`, artifact);
+      } else if (registration.adapter === "mcp") {
+        put(artifact, JSON.stringify({ mcpServers: { "echo-converse": { command: "bun", args: [`/old/clone/${registration.marker}`] } } }));
+      } else {
+        put(artifact, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: `bun '/old/clone/${registration.marker}'` }] }] } }));
+      }
+      if (registration.adapter === "opencode") put(join(selected, "config.json"), JSON.stringify({ plugin: [`/old/clone/${registration.marker}`, "foreign"] }));
+      const reconciler = join(repo, `adapters/${registration.adapter}/${registration.adapter === "claudecode" ? "reconcile-commands.ts" : "reconcile.ts"}`);
+      expect(run(["bash", join(repo, "scripts/install.sh"), "--list-installed"], env).out.split("\n")).toContain(registration.adapter);
+      expect(run([process.execPath, reconciler, "--remove", "--check"], env).code).toBe(3);
+      expect(run([process.execPath, reconciler, "--remove"], env)).toMatchObject({ code: 0 });
+      expect(run(["bash", join(repo, "scripts/install.sh"), "--list-installed"], env).out.split("\n")).not.toContain(registration.adapter);
+      if (registration.adapter === "opencode") expect(JSON.parse(readFileSync(join(selected, "config.json"), "utf8"))).toEqual({ plugin: ["foreign"] });
+    });
+  }
+}
+
+const hostSelectors = [
+  { adapter: "pi", reconciler: "reconcile.ts", selector: "PI_SETTINGS_PATH", suffix: "", defaultPath: ".pi/agent/settings.json", marker: "adapters/pi" },
+  { adapter: "omp", reconciler: "reconcile.ts", selector: "OMP_EXTENSIONS_DIR", suffix: "ecko-voice", defaultPath: ".omp/agent/extensions/ecko-voice", marker: "adapters/omp" },
+  { adapter: "jcode", reconciler: "reconcile.ts", selector: "JCODE_CONFIG_PATH", suffix: "", defaultPath: ".jcode/config.toml", marker: "adapters/jcode/hook.ts" },
+  { adapter: "jcode", reconciler: "reconcile.ts", selector: "JCODE_HOME", suffix: "config.toml", defaultPath: ".jcode/config.toml", marker: "adapters/jcode/hook.ts" },
+  { adapter: "codex", reconciler: "reconcile.ts", selector: "CODEX_HOME", suffix: "hooks.json", defaultPath: ".codex/hooks.json", marker: "adapters/codex/hook.ts" },
+  { adapter: "grok", reconciler: "reconcile.ts", selector: "GROK_HOME", suffix: "hooks/ecko-voice.json", defaultPath: ".grok/hooks/ecko-voice.json", marker: "adapters/grok/hook.ts" },
+  { adapter: "opencode", reconciler: "reconcile.ts", selector: "XDG_CONFIG_HOME", suffix: "opencode/plugins/ecko-voice.ts", defaultPath: ".config/opencode/plugins/ecko-voice.ts", marker: "adapters/opencode/plugin.ts" },
+];
+for (const entry of hostSelectors) {
+  for (const value of ["padded", "", " \t "]) {
+    test(`${entry.selector} trims and treats blank as unset (${JSON.stringify(value)})`, () => {
+      const { home, run } = sandbox();
+      const selected = join(home, "selected");
+      const artifact = value === "padded" ? join(selected, entry.suffix) : join(home, entry.defaultPath);
+      const env = { [entry.selector]: value === "padded" ? ` \t${selected} \t` : value };
+      if (["omp", "opencode"].includes(entry.adapter)) {
+        mkdirSync(dirname(artifact), { recursive: true });
+        symlinkSync(`/old/clone/${entry.marker}`, artifact);
+      } else if (entry.adapter === "jcode") {
+        put(artifact, `[hooks]\nturn_end = "'/old/clone/${entry.marker}'"\n`);
+      } else if (entry.adapter === "pi") {
+        put(artifact, JSON.stringify({ packages: [`/old/clone/${entry.marker}`] }));
+      } else {
+        put(artifact, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: `bun '/old/clone/${entry.marker}'` }] }] } }));
+      }
+      expect(run(["bash", join(repo, "scripts/install.sh"), "--list-installed"], env).out.split("\n")).toContain(entry.adapter);
+      const reconciler = join(repo, `adapters/${entry.adapter}/${entry.reconciler}`);
+      expect(run([process.execPath, reconciler, "--remove", "--check"], env).code).toBe(3);
+      expect(run([process.execPath, reconciler, "--remove"], env).code).toBe(0);
+      expect(run(["bash", join(repo, "scripts/install.sh"), "--list-installed"], env).out.split("\n")).not.toContain(entry.adapter);
+    });
+  }
+}
+
+for (const registration of registrations) {
+  test(`${registration.adapter} whitespace-only canonical selectors suppress legacy aliases and use defaults`, () => {
+    const { home, run } = sandbox();
+    const env = Object.fromEntries(registration.selectors.flatMap((selector) => [[`ECKO_${selector}`, " \t "], [`ECHO_${selector}`, join(home, "ignored")]]));
+    const reconciler = join(repo, `adapters/${registration.adapter}/${registration.adapter === "claudecode" ? "reconcile-commands.ts" : "reconcile.ts"}`);
+    expect(run([process.execPath, reconciler]).code).toBe(0);
+    expect(run([process.execPath, reconciler, "--remove", "--check"], env).code).toBe(3);
+    expect(run([process.execPath, reconciler, "--remove"], env).code).toBe(0);
+    expect(run([process.execPath, reconciler, "--remove", "--check"]).code).toBe(0);
+    expect(existsSync(join(home, "ignored"))).toBe(false);
+  });
+}
+
+for (const value of ["padded", "", " \t "]) {
+  test(`Claude hook settings selector trims and defaults (${JSON.stringify(value)})`, () => {
+    const { home, run } = sandbox();
+    const config = join(home, value === "padded" ? "selected.json" : ".claude/settings.json");
+    put(config, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "/old/clone/adapters/claudecode/hooks/VoiceCompletion.hook.ts" }] }] } }));
+    const env = { PAI_SETTINGS_PATH: value === "padded" ? ` \t${config} \t` : value };
+    expect(run(["bash", join(repo, "scripts/install.sh"), "--list-installed"], env).out.split("\n")).toContain("claudecode");
+    const reconciler = join(repo, "adapters/claudecode/restore-hooks.ts");
+    expect(run([process.execPath, reconciler, "--remove", "--check"], env).code).toBe(3);
+    expect(run([process.execPath, reconciler, "--remove"], env).code).toBe(0);
+    expect(run(["bash", join(repo, "scripts/install.sh"), "--list-installed"], env).out.split("\n")).not.toContain("claudecode");
+  });
+}
+
+
+

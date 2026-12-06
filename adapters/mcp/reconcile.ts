@@ -25,7 +25,7 @@ const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
 const SERVER_ENTRY = join(ADAPTER_DIR, "server.ts");
 
 /** Claude Code keeps user-scope MCP servers in ~/.claude.json. Overridable for tests. */
-const CONFIG_PATH = eckoEnvValue(process.env, "ECKO_MCP_CONFIG_PATH") || join(homedir(), ".claude.json");
+const CONFIG_PATH = eckoEnvValue(process.env, "ECKO_MCP_CONFIG_PATH")?.trim() || join(homedir(), ".claude.json");
 
 const SERVER_NAME = "ecko-converse";
 const CHECK_ONLY = process.argv.includes("--check");
