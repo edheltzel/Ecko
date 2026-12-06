@@ -177,6 +177,25 @@ describe("cli/ecko uninstall inventory dispatch", () => {
     }
   });
 
+  test("without Bun, an alias-linked registration stops uninstall instead of being skipped", () => {
+    const dir = home();
+    stubLifecycle(dir);
+    const outside = join(dir, "elsewhere/adapters/codex/skills/ecko-mute");
+    mkdirSync(outside, { recursive: true });
+    mkdirSync(join(dir, ".codex/skills"), { recursive: true });
+    symlinkSync(join(dir, "alias"), join(dir, ".codex/skills/ecko-mute"));
+    symlinkSync(outside, join(dir, "alias"));
+    const tools = join(dir, "no-bun");
+    for (const name of ["bash", "dirname", "readlink", "grep", "sed", "cat", "printf", "env", "uname", "mkdir"]) {
+      const found = Bun.which(name);
+      if (found) { mkdirSync(tools, { recursive: true }); symlinkSync(found, join(tools, name)); }
+    }
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ECKO_|ECHO_)/.test(key)));
+    const result = Bun.spawnSync(["/bin/bash", join(repo, "scripts/uninstall.sh"), "--check"], { cwd: dir, env: { ...env, HOME: dir, ECKO_CONFIG_FILE: join(dir, ".config/ecko/config.json"), PATH: `${join(dir, "bin")}:${tools}` }, stdout: "pipe", stderr: "pipe" });
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr.toString()).toContain("Bun is required to remove adapter registrations");
+  });
+
   test("--keep-registrations leaves host configs and links untouched", () => {
     const dir = home();
     stubLifecycle(dir);
