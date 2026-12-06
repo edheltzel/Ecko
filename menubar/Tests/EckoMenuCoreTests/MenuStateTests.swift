@@ -219,6 +219,21 @@ private func bodies(_ requests: [DaemonRequest]) -> [String] {
         #expect(EckoPort.resolve(environment: environment) == 4003)
     }
 
+    @Test func opensOnlyAnExistingLocalConfigDocument() throws {
+        let files = FileManager.default
+        let home = files.temporaryDirectory.appendingPathComponent("ecko-config-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: home) }
+        try files.createDirectory(at: home, withIntermediateDirectories: true)
+        let config = home.appendingPathComponent("custom.json")
+        let environment = ["ECKO_CONFIG_FILE": config.path]
+        #expect(EckoPort.configDocumentURL(environment: environment) == nil)
+        try files.createDirectory(at: config, withIntermediateDirectories: false)
+        #expect(EckoPort.configDocumentURL(environment: environment) == nil)
+        try files.removeItem(at: config)
+        try Data("{}".utf8).write(to: config)
+        #expect(EckoPort.configDocumentURL(environment: environment)?.path == config.resolvingSymlinksInPath().path)
+    }
+
     @Test func honorsTheEchoConfigFileSelectorBelowTheEckoOne() {
         #expect(EckoPort.configPath(environment: ["HOME": "/h", "ECHO_CONFIG_FILE": "/old.json"]) == "/old.json")
         #expect(EckoPort.configPath(environment: ["HOME": "/h", "ECHO_CONFIG_FILE": "/old.json", "ECKO_CONFIG_FILE": "/new.json"]) == "/new.json")

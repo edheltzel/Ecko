@@ -181,7 +181,7 @@ struct AlertsTab: View {
         }
         Card(title: "Terminal") {
             Row(title: "Terminal notifications", info: "Terminal toasts are set per harness in config.json.", divider: false) {
-                Button("Open config.json") { model.configURL.map(model.open) }
+                Button("Open config.json", action: model.openConfig)
                     .controlSize(.small)
                     .disabled(model.configURL == nil)
             }
@@ -232,8 +232,8 @@ struct AdvancedTab: View {
                 Button("Open Log") { model.open(Places.log) }
                     .controlSize(.small)
             }
-            Row(title: "Config", detail: model.state?.configPath ?? "Unknown until Ecko answers", divider: false) {
-                Button("Open") { model.configURL.map(model.open) }
+            Row(title: "Config", detail: EckoPort.configPath(), divider: false) {
+                Button("Open", action: model.openConfig)
                     .controlSize(.small)
                     .disabled(model.configURL == nil)
                     .accessibilityLabel("Open config.json")

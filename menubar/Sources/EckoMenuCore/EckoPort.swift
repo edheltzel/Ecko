@@ -14,6 +14,12 @@ public enum EckoPort {
         return !files.fileExists(atPath: current) && files.fileExists(atPath: legacy) ? legacy : current
     }
 
+    public static func configDocumentURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
+        let url = URL(fileURLWithPath: configPath(environment: environment)).resolvingSymlinksInPath()
+        guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { return nil }
+        return url
+    }
+
     public static func resolve(configData: Data?) -> Int {
         guard let data = configData,
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
