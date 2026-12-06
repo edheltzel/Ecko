@@ -10,6 +10,16 @@ import { copyFileSync, existsSync, readFileSync, realpathSync, renameSync, write
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { jsonRegistrationRemoval, removeRegistrations } from "@ecko/shared/extension.ts";
+if (process.argv.includes("--remove")) {
+  removeRegistrations({
+    check: process.argv.includes("--check"),
+    files: [{ path: process.env.PI_SETTINGS_PATH || join(homedir(), ".pi/agent/settings.json"), update: jsonRegistrationRemoval((doc) => {
+      if (Array.isArray(doc.packages)) doc.packages = doc.packages.filter((entry: unknown) => !isAdapterPathEntry(entry));
+    }) }],
+  });
+}
+
 
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
 const SETTINGS_PATH = process.env.PI_SETTINGS_PATH || join(homedir(), ".pi/agent/settings.json");
@@ -34,8 +44,8 @@ const SETTINGS_DIR = dirname(SETTINGS_PATH);
 const CANONICAL_DIR = realpathSync(ADAPTER_DIR);
 const CANONICAL_ENTRY = relative(SETTINGS_DIR, CANONICAL_DIR);
 
-function isAdapterPathEntry(entry: string): boolean {
-  if (/^(npm|git|https?|ssh):/.test(entry)) return false;
+function isAdapterPathEntry(entry: unknown): boolean {
+  if (typeof entry !== "string" || /^(npm|git|https?|ssh):/.test(entry)) return false;
   return /(^|\/)adapters\/pi\/?$/.test(entry);
 }
 

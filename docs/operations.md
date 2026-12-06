@@ -445,23 +445,35 @@ exit-code contract lives in [`adapters.md`](adapters.md).
 ## Uninstall
 
 ```bash
-bash scripts/uninstall.sh          # or: cli/ecko uninstall  (--check previews it)
+cli/ecko uninstall --check         # preview only; no host or service writes
+cli/ecko uninstall                 # or: bash scripts/uninstall.sh
+cli/ecko uninstall --keep-registrations  # retain host integrations for a later reinstall
 ```
 
-Durable daemon disable: removes the LaunchAgent **and the daemon payload**. Prefer
-[Stop](#stop) if you only want `com.ecko` down until the next `scripts/start.sh`. Logs
-(`~/Library/Logs/ecko.log`) and persona config (`~/.config/ecko/config.json`) stay. Adapter
-registrations are **not** removed:
-Claude Code hook entries in `~/.claude/settings.json`, the `ecko-mute.md` and `ecko-voice.md`
-symlinks in `~/.claude/commands/`, the `ecko-converse` MCP server in `~/.claude.json`,
-[Jcode hooks and skill links](../adapters/jcode/README.md), Grok Build's
-`~/.grok/hooks/ecko-voice.json`, the Pi `packages` entry in `~/.pi/agent/settings.json`, and the
-omp `ecko-voice` symlink in `~/.omp/agent/extensions/` all survive. So do the
-[Codex hooks and skills](../adapters/codex/README.md#ownership),
-[OpenCode plugin and command links](../adapters/opencode/README.md), and
-[Empryo hooks and skill links](../adapters/empryo/README.md). There is no deregistration tool;
-remove those entries by hand before deleting the repo directory, or hosts will keep pointing
-at dead paths.
+Uninstall removes detected host registrations before unloading the LaunchAgent and removing
+its daemon payload, menu bar app, and command line tool. Prefer [Stop](#stop) if you only
+want `com.ecko` down until the next `scripts/start.sh`. Logs (`~/Library/Logs/ecko.log`) and
+persona config (`~/.config/ecko/config.json`) stay.
+
+Registration removal covers Claude Code hooks and voice/mute/mode command links, the
+`ecko-converse` MCP server, Jcode hooks and skills, Grok hooks and skills, Pi package paths,
+omp's extension link, Codex hooks and skills, OpenCode plugin and command links, and Empryo
+hooks and skills. Owned stale paths and legacy Echo registrations are removed too; foreign
+hooks, packages, servers, and files stay. Config symlinks remain symlinks.
+
+The inventory comes from `scripts/install.sh --list-installed`, including partial
+registrations. Each adapter supports `bun adapters/<host>/reconcile.ts --remove` (Claude
+Code uses both `restore-hooks.ts` and `reconcile-commands.ts`). Add `--check` for a read-only
+adapter preview: exit 0 when absent, 3 when removal is pending, 2 on an unsafe config.
+The top-level uninstall preview retains its exit-0 success convention. Bun is required
+when registrations exist, unless `--keep-registrations` is supplied. An unsafe config
+aborts before removing the service or payload; correct it and rerun. Unsupported OpenCode
+JSONC plugin entries require manual removal to preserve comments. Project-local Codex
+registrations in other repositories require `--remove` from those projects or the
+`ECKO_CODEX_HOOKS_FILE` selector; uninstall does not search your disk.
+
+User-authored host persona settings and manually installed Claude plugins are not
+registrations created by the installer and remain untouched.
 
 ## Legacy services
 

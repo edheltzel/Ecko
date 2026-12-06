@@ -17,7 +17,38 @@ PAYLOAD_HOME="$HOME/Library/Application Support/ecko/payload"
 CONFIG_FILE="$(ecko_config_path)"
 
 CHECK_ONLY=0
-[ "${1:-}" = "--check" ] && CHECK_ONLY=1
+KEEP_REGISTRATIONS=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --check) CHECK_ONLY=1 ;;
+    --keep-registrations) KEEP_REGISTRATIONS=1 ;;
+    -h|--help)
+      echo "Usage: cli/ecko uninstall [--check] [--keep-registrations]"
+      exit 0 ;;
+    *) echo "Unknown uninstall argument: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+if [ "$KEEP_REGISTRATIONS" -eq 0 ]; then
+  installed="$(bash "$SCRIPT_DIR/install.sh" --list-installed)"
+  adapters=()
+  while IFS= read -r adapter; do
+    [ -n "$adapter" ] && adapters+=("$adapter")
+  done <<< "$installed"
+  if [ "${#adapters[@]}" -gt 0 ]; then
+    command -v bun >/dev/null 2>&1 || { echo "Bun is required to remove adapter registrations; use --keep-registrations to retain them." >&2; exit 2; }
+    [ "$CHECK_ONLY" -eq 1 ] && adapters+=(--check)
+    rc=0
+    bun "$SCRIPT_DIR/remove-adapters.ts" "${adapters[@]}" || rc=$?
+    if [ "$rc" -ne 0 ] && { [ "$CHECK_ONLY" -ne 1 ] || [ "$rc" -ne 3 ]; }; then
+      echo "Adapter deregistration failed; service and payload have not been removed." >&2
+      exit "$rc"
+    fi
+  fi
+else
+  echo "Adapter registrations preserved (--keep-registrations)."
+fi
 
 if [ "$CHECK_ONLY" -eq 1 ]; then
   # Read-only: report what a real uninstall would remove; mutate nothing.

@@ -24,6 +24,8 @@ import { lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync,
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeRegistrations } from "@ecko/shared/extension.ts";
+import { planLegacySymlinkPrune } from "@ecko/shared/owned-symlink.ts";
 
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
 const EXTENSIONS_DIR = process.env.OMP_EXTENSIONS_DIR || join(homedir(), ".omp/agent/extensions");
@@ -33,6 +35,15 @@ const LEGACY_LINK_NAME = "echo-voice";
 // Pi adapter (migrated onto adapters/omp).
 const OWNERSHIP_MARKERS = new Set(["@ecko/omp-adapter", "@ecko/pi-adapter", "@echo/omp-adapter", "@echo/pi-adapter"]);
 const CHECK_ONLY = process.argv.includes("--check");
+if (process.argv.includes("--remove")) {
+  removeRegistrations({
+    check: CHECK_ONLY,
+    links: [LINK_NAME, LEGACY_LINK_NAME].map((name) => planLegacySymlinkPrune(join(EXTENSIONS_DIR, name), (target) => {
+      const real = resolveTarget(target);
+      return isEckoCloneSpelling(target) && (real === null || isEckoAdapterPackage(real));
+    })),
+  });
+}
 
 const CANONICAL_DIR = realpathSync(ADAPTER_DIR);
 const CANONICAL_LINK = join(EXTENSIONS_DIR, LINK_NAME);
@@ -40,7 +51,7 @@ const CANONICAL_LINK = join(EXTENSIONS_DIR, LINK_NAME);
 // An Ecko clone's adapter dir spelling - the dedicated omp adapter, or the
 // pre-split shared pi adapter we migrate from.
 function isEckoCloneSpelling(target: string): boolean {
-  return /(^|\/)adapters\/(omp|pi)\/?$/.test(target);
+  return /(^|\/)adapters\/(omp|pi)\/?$/.test(target) || resolveTarget(target) === realpathSync(ADAPTER_DIR);
 }
 
 /** Resolved real path of a link target, or null when the target is dead. */

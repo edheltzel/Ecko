@@ -19,6 +19,7 @@ import {
   planLegacySkillPrunes,
   planOwnedSymlink,
 } from "@ecko/shared/owned-symlink.ts";
+import { removeRegistrations, skillRemovalPlans } from "@ecko/shared/extension.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const CONFIG_PATH = process.env.JCODE_CONFIG_PATH
@@ -270,6 +271,13 @@ if (initialStat?.isSymbolicLink()) {
   }
 }
 const input = initialStat ? readFileSync(destination, "utf8") : "";
+if (process.argv.includes("--remove")) {
+  removeRegistrations({
+    check: CHECK_ONLY,
+    files: [{ path: CONFIG_PATH, update: removeHooksText }],
+    links: skillRemovalPlans(join(dirname(CONFIG_PATH), "skills"), "jcode"),
+  });
+}
 const result = reconcileText(input);
 
 // Jcode turns every skill under its skills folder into a `/<name>` command. The folder sits
@@ -312,3 +320,27 @@ if (result.changed) {
 for (const plan of skillPlans) applyOwnedSymlink(plan);
 for (const plan of legacySkills) applyLegacySymlinkPrune(plan);
 console.log([...result.log, `✓ Jcode hook and mute/mode registration ${changed ? "updated" : "already current"}`].join("\n"));
+function removeHooksText(input: string): string {
+  const parsed = Bun.TOML.parse(input) as { hooks?: Record<string, unknown> };
+  const ownedKeys = HOOK_KEYS.filter((key) => typeof parsed.hooks?.[key] === "string" && isEckoOwnedHook(parsed.hooks[key] as string));
+  if (ownedKeys.length === 0) return input;
+  const lines = input.split("\n");
+  let section = "";
+  const removed = new Set<string>();
+  const output = lines.filter((line) => {
+    if (ANY_HEADER_RE.test(line)) section = HOOKS_HEADER_RE.test(line) ? "hooks" : "other";
+    for (const key of ownedKeys) {
+      const pattern = section === "hooks" ? new RegExp(`^\\s*${key}\\s*=\\s*(.+)$`) : section === "" ? new RegExp(`^\\s*hooks\\.${key}\\s*=\\s*(.+)$`) : null;
+      const match = pattern?.exec(stripTomlComment(line));
+      if (match && isEckoOwnedHook(parseHookValue(match[1]!, key))) {
+        removed.add(key);
+        return false;
+      }
+    }
+    return true;
+  }).join("\n");
+  if (removed.size !== ownedKeys.length) fatal("hooks table shape cannot be removed safely");
+  const checked = Bun.TOML.parse(output) as { hooks?: Record<string, unknown> };
+  for (const key of ownedKeys) if (checked.hooks?.[key] !== undefined) fatal(`could not remove [hooks].${key}`);
+  return output;
+}

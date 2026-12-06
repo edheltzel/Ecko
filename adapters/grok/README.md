@@ -50,3 +50,12 @@ rewritten or pruned. A foreign file already named `ecko-voice.json` or a foreign
 | `HOME` | Persona: [global home resolution](../../docs/voices.md#per-project-persona--voice-local-override); registration uses `os.homedir()` |
 
 Never point tests at the operator's real `~/.grok`.
+
+## Uninstall
+
+`cli/ecko uninstall` removes this adapter's hook registration and mute/mode skill links.
+For adapter-only removal, run `bun adapters/grok/reconcile.ts --remove`; add `--check` to
+preview (0 absent, 3 pending, 2 unsafe config). Owned stale and legacy Echo entries are
+removed. Foreign hooks, including commands mixed into Ecko's hook file, and foreign skill
+occupants remain. A wholly Ecko-owned hook file is unlinked; a mixed config is edited
+through its symlink. The full uninstall accepts `--keep-registrations`.

@@ -25,3 +25,11 @@ bun adapters/mcp/server.ts                     # serve MCP over stdio (hosts do 
   real ask reports it. See [docs/converse.md](../../docs/converse.md).
 
 The turn itself lives in `@ecko/converse`; this package only speaks the wire protocol.
+
+## Uninstall
+
+`cli/ecko uninstall` removes this server registration. For adapter-only removal, run
+`bun adapters/mcp/reconcile.ts --remove`; add `--check` to preview (0 absent, 3 pending,
+2 unsafe config). All owned aliases and legacy Echo registrations are removed; foreign
+servers, even one named `ecko-converse`, remain. Config symlinks are preserved. The full
+uninstall accepts `--keep-registrations`.

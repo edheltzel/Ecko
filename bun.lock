@@ -47,6 +47,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@ecko/converse": "workspace:*",
+        "@ecko/shared": "workspace:*",
       },
     },
     "adapters/omp": {
