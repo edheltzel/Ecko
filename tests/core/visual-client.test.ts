@@ -18,6 +18,7 @@ async function connect(visual = true) {
   expect(response.status).toBe(200);
   const reader = response.body!.getReader();
   const events: { name: string; data: Record<string, any> }[] = [];
+  let ended = false;
   void (async () => {
     let buffer = "";
     const decoder = new TextDecoder();
@@ -35,10 +36,10 @@ async function connect(visual = true) {
           if (name && data) events.push({ name, data: JSON.parse(data) });
         }
       }
-    } catch {}
+    } catch {} finally { ended = true; }
   })();
   await waitFor(() => events.some(e => e.name === "state"));
-  return { controller, events, next: async () => {
+  return { controller, events, get ended() { return ended; }, next: async () => {
     await waitFor(() => events.some(e => e.name === "notify"));
     return events.splice(events.findIndex(e => e.name === "notify"), 1)[0]!.data;
   } };
@@ -161,6 +162,75 @@ describe("native visual delivery", () => {
       }
       expect(client.events.some(e => e.name === "notify")).toBe(false);
     });
+});
+describe("visual subscription browser boundary", () => {
+  const browserHeaders: Record<string, string>[] = [
+    { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "empty" },
+    { "Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "empty" },
+    { "Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" },
+    { "Sec-Fetch-Mode": "no-cors" },
+    { "Sec-Fetch-Dest": "image" },
+    { Origin: "null" },
+    { Origin: "" },
+    { Origin: "http://127.0.0.1:12345" },
+  ];
+  for (const headers of browserHeaders) {
+    test(`browser headers cannot displace or ack a native client: ${JSON.stringify(headers)}`, async () => {
+      const client = await connect();
+      const controller = new AbortController();
+      controllers.push(controller);
+      const response = await fetch(`${base}/events?visual=1`, { headers, signal: controller.signal });
+      controller.abort();
+      expect(response.status).toBe(403);
+      await notify();
+      const event = await client.next();
+      expect((await post(`/visual/${event.id}`, { outcome: "posted" }, headers)).status).toBe(403);
+      expect((await post(`/visual/${event.id}`, { outcome: "posted", authorization: "authorized" })).status).toBe(200);
+      expect(client.ended).toBe(false);
+      await visualIs("app");
+    });
+  }
+
+  test("same-origin browser metadata is allowed on subscribe and ack", async () => {
+    const headers = { Origin: base, "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty" };
+    const controller = new AbortController();
+    controllers.push(controller);
+    const response = await fetch(`${base}/events?visual=1`, { headers, signal: controller.signal });
+    expect(response.status).toBe(200);
+    expect((await post(`/visual/${crypto.randomUUID()}`, { outcome: "posted" }, headers)).status).toBe(404);
+    controller.abort();
+  });
+
+  test("displacing a visual client ends its stream but leaves dashboard streams open", async () => {
+    const old = await connect();
+    const dashboard = await connect(false);
+    const current = await connect();
+    await waitFor(() => old.ended, 1000, "displaced visual stream EOF");
+    expect(dashboard.ended).toBe(false);
+    old.controller.abort();
+    await notify();
+    const event = await current.next();
+    expect((await post(`/visual/${event.id}`, { outcome: "posted", authorization: "authorized" })).status).toBe(200);
+    await visualIs("app");
+  });
+});
+
+describe("visual acknowledgement browser boundary", () => {
+  for (const headers of [
+    { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "empty" },
+    { "Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "empty" },
+    { "Sec-Fetch-Mode": "no-cors" },
+    { "Sec-Fetch-Dest": "empty" },
+  ]) {
+    test(`originless browser ack preserves pending native delivery: ${JSON.stringify(headers)}`, async () => {
+      const client = await connect();
+      await notify();
+      const event = await client.next();
+      expect((await post(`/visual/${event.id}`, { outcome: "posted" }, headers)).status).toBe(403);
+      expect((await post(`/visual/${event.id}`, { outcome: "posted", authorization: "authorized" })).status).toBe(200);
+      await visualIs("app");
+    });
+  }
 });
 async function cleanup() {
   controllers.splice(0).forEach(c => c.abort());

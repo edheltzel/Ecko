@@ -29,11 +29,17 @@ request flow see [`ARCHITECTURE.md`](ARCHITECTURE.md); for egress detail see
   (fail-closed); the daemon only learns about a successful native delivery after the fact,
   via the exact `visual_delivery: "native"` marker (see [`docs/http-api.md`](docs/http-api.md)).
 
-- **Native app banners use a private visual subscription.** `/events?visual=1` requires a
-  loopback peer, a local `Host`, and no `Origin` header. Only the newest opted-in stream
-  receives notification text and its random UUID; ordinary dashboard streams do not.
-  `POST /visual/:id` requires loopback/local Host and the same-origin write guard. No ack
-  after two seconds, denial, failure, or disconnect falls back to AppleScript.
+- **Native app banners use a guarded visual subscription.** `/events?visual=1` and
+  `POST /visual/:id` require a loopback peer and local `Host`. Any supplied `Origin` must
+  match the daemon's dashboard origin (`http://localhost:<port>` or
+  `http://127.0.0.1:<port>`). If any `Sec-Fetch-Site`, `Sec-Fetch-Mode`, or `Sec-Fetch-Dest`
+  header is present, `Sec-Fetch-Site` must be `same-origin`; cross-origin browser requests
+  are rejected even when `no-cors` omits `Origin`. Native URLSession and curl callers
+  without these headers still work. Only the newest opted-in stream receives notification
+  text and its random UUID; displacement closes the previous stream so the app can retry.
+  Ordinary dashboard streams stay open and never receive notification text. The ack endpoint
+  also uses the same-origin write guard. No ack after two seconds, denial, failure, or
+  disconnect falls back to AppleScript. These browser guards are not local-process authentication.
 - **Click hints are data, not commands.** A local `/notify` caller may supply an app bundle id,
   Herdr socket/pane, or tmux pane. Core validates the shape; the app validates again before
   a click. Bundle ids must be reverse-DNS and resolve to installed apps. Herdr sockets must

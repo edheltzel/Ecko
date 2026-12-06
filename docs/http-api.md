@@ -306,10 +306,18 @@ No SSE event ids and no replay. A client that reconnects gets the current state 
 
 ### Native visual client
 
-A local app opts in with `GET /events?visual=1`, without an `Origin` header. Any `Origin`
-is rejected with `403`; ordinary dashboard readers never receive notification text.
-The most recent visual connection wins; older streams keep state events only. Replacing or
-disconnecting a visual client immediately falls its pending requests back to AppleScript.
+A local app opts in with `GET /events?visual=1`. Subscription and acknowledgement require
+loopback and a local `Host`. Any supplied `Origin` must be `http://localhost:<port>` or
+`http://127.0.0.1:<port>`. If any `Sec-Fetch-Site`, `Sec-Fetch-Mode`, or `Sec-Fetch-Dest`
+header is present, `Sec-Fetch-Site` must be `same-origin`; otherwise the request gets `403`,
+even without `Origin` (including cross-origin `no-cors` fetches). Native URLSession and
+curl requests without browser headers remain supported. Ordinary dashboard readers never
+receive notification text.
+
+The most recent visual connection wins and closes the previous visual stream. The menu bar
+reconnects after stream EOF or failure, waiting two seconds between attempts; cancellation
+stops retries. State-only dashboard streams remain open. Replacing or disconnecting a
+visual client immediately falls its pending requests back to AppleScript.
 
 ```text
 event: notify
@@ -323,8 +331,9 @@ at or after `expires_at`. The ack window defaults to 2000 ms (`ECKO_VISUAL_ACK_T
 
 ## `POST /visual/:id`
 
-Loopback and local `Host` only, same-origin write guard, exempt from rate limiting. The
-unguessable id is sent only to the opted-in visual client. Body:
+Loopback and local `Host` only, with the Origin and Fetch Metadata checks above plus the
+same-origin write guard; exempt from rate limiting. Rejected browser requests cannot settle
+pending delivery. The unguessable id is sent only to the opted-in visual client. Body:
 
 ```json
 {"outcome":"posted","authorization":"authorized","listed":true,"detail":"optional, at most 200 characters"}

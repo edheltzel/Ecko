@@ -49,17 +49,15 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         port = resolvedPort
         let client = DaemonClient(port: resolvedPort)
         stream = Task { [weak self] in
-            while !Task.isCancelled {
-                for await event in client.events(visual: true) {
-                    if Task.isCancelled { return }
-                    switch event {
-                    case let .notify(notice):
-                        Task { await self?.post(notice, client: client) }
-                    case .state, .opened:
-                        await self?.refreshAuthorization()
-                    }
+            let events = ReconnectingEventStream.events { client.events(visual: true) }
+            for await event in events {
+                if Task.isCancelled { return }
+                switch event {
+                case let .notify(notice):
+                    Task { await self?.post(notice, client: client) }
+                case .state, .opened:
+                    await self?.refreshAuthorization()
                 }
-                try? await Task.sleep(for: .seconds(2))
             }
         }
     }

@@ -84,6 +84,14 @@ import {
 import { parseFocusHint } from "../shared/focus-hint";
 import type { FocusHint } from "../shared/focus-hint";
 
+function isTrustedVisualRequest(req: Request, port: string): boolean {
+  const origin = req.headers.get("origin");
+  if (origin !== null && !new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]).has(origin)) return false;
+  const browserRequest = ["sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest"].some(name => req.headers.has(name));
+  return !browserRequest || req.headers.get("sec-fetch-site") === "same-origin";
+}
+
+
 // =============================================================================
 // Types and Interfaces
 // =============================================================================
@@ -2213,6 +2221,7 @@ async function healthBody(): Promise<Record<string, unknown>> {
 }
 
 const stateSubscribers = new Map<ReadableStreamDefaultController<Uint8Array>, string>();
+const stateClosers = new Map<ReadableStreamDefaultController<Uint8Array>, () => void>();
 const sseEncoder = new TextEncoder();
 let stateTicker: ReturnType<typeof setInterval> | null = null;
 
@@ -2224,8 +2233,7 @@ function sendSse(controller: ReadableStreamDefaultController<Uint8Array>, chunk:
   try {
     controller.enqueue(sseEncoder.encode(chunk));
   } catch {
-    stateSubscribers.delete(controller);
-    disconnectVisual(controller);
+    stateClosers.get(controller)?.();
   }
 }
 
@@ -2246,7 +2254,10 @@ function stateEvents(signal: AbortSignal, visual = false): Response {
     if (ping) clearInterval(ping);
     if (subscriber) {
       stateSubscribers.delete(subscriber);
+      stateClosers.delete(subscriber);
       disconnectVisual(subscriber);
+      try { subscriber.close(); } catch {}
+      subscriber = null;
     }
     if (stateSubscribers.size === 0 && stateTicker) {
       clearInterval(stateTicker);
@@ -2259,8 +2270,9 @@ function stateEvents(signal: AbortSignal, visual = false): Response {
       subscriber = controller;
       if (signal.aborted) return stop();
       signal.addEventListener("abort", stop, { once: true });
+      stateClosers.set(controller, stop);
       if (visual) {
-        if (visualClient) disconnectVisual(visualClient);
+        if (visualClient) stateClosers.get(visualClient)?.();
         visualClient = controller;
         visualAuthorization = null;
       }
@@ -2330,7 +2342,7 @@ export const server = serve({
     const visualAck = req.method === "POST" && VISUAL_PATH.exec(url.pathname);
     if ((visualAck || (url.pathname === "/events" && url.searchParams.get("visual") === "1")) &&
         (!isLoopbackAddress(peer) || !isLocalHostHeader(req.headers.get("host"), bunServer.port) ||
-         (req.method === "GET" && req.headers.has("origin")))) {
+         !isTrustedVisualRequest(req, url.port))) {
       return new Response("Forbidden", { status: 403 });
     }
     const controlWrite = req.method === "POST" && (CONTROL_WRITE_PATHS.has(url.pathname) || Boolean(visualAck));
