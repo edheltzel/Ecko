@@ -2190,6 +2190,7 @@ function stateEvents(signal: AbortSignal): Response {
 
 export const server = serve({
   port: PORT,
+  hostname: "127.0.0.1",
   async fetch(req, bunServer) {
     const url = new URL(req.url);
     const clientIp = req.headers.get('x-forwarded-for') || 'localhost';
