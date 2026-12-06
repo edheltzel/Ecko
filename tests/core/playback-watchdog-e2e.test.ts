@@ -1,6 +1,7 @@
 // A line that outlives the playback watchdog is cancelled before the next line
-// starts. An isolated daemon runs scratch players that log when each sound
-// starts and stops, so overlap is measured without reaching a speaker.
+// starts. An isolated daemon runs scratch players that ignore SIGTERM and log
+// when each sound starts; the test watches each player's pid to see when it
+// really stops, so overlap is measured without reaching a speaker.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,10 +19,9 @@ function slowPlayer(name: string): string {
 now() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
 id="$$"
 echo "start ${name} $id $(now)" >> "${LOG}"
-trap 'echo "end ${name} $id $(now)" >> "${LOG}"; exit 143' TERM
-sleep 0.65 &
+trap '' TERM
+sleep 1.65 &
 wait $!
-echo "end ${name} $id $(now)" >> "${LOG}"
 `);
   chmodSync(path, 0o755);
   return path;
@@ -35,15 +35,37 @@ async function until(cond: () => boolean | Promise<boolean>, timeoutMs: number, 
   }
 }
 
-function windows(): Array<{ start: number; end: number }> {
-  const open = new Map<string, number>();
-  const done: Array<{ start: number; end: number }> = [];
-  for (const line of readFileSync(LOG, "utf-8").trim().split("\n").filter(Boolean)) {
-    const [kind, , id, at] = line.split(" ");
-    if (kind === "start") open.set(id, Number(at));
-    else if (open.has(id)) done.push({ start: open.get(id)!, end: Number(at) });
+const ended = new Map<number, number>();
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
   }
-  return done.sort((a, b) => a.start - b.start);
+}
+
+function starts(): Array<{ pid: number; start: number }> {
+  return readFileSync(LOG, "utf-8").trim().split("\n").filter(Boolean).map((line) => {
+    const [, , pid, at] = line.split(" ");
+    return { pid: Number(pid), start: Number(at) };
+  });
+}
+
+function watchPlayers(): Timer {
+  return setInterval(() => {
+    for (const { pid } of starts()) {
+      if (!ended.has(pid) && !alive(pid)) ended.set(pid, Date.now());
+    }
+  }, 5);
+}
+
+function windows(): Array<{ start: number; end: number }> {
+  return starts()
+    .filter(({ pid }) => ended.has(pid))
+    .map(({ pid, start }) => ({ start, end: ended.get(pid)! }))
+    .sort((a, b) => a.start - b.start);
 }
 
 beforeAll(async () => {
@@ -92,15 +114,17 @@ test("a line cancelled by the watchdog stops before the next line plays", async 
     fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   await post("/feedback", { enabled: true });
   writeFileSync(LOG, "");
+  const watcher = watchPlayers();
   for (const session of ["first", "second"]) {
     const res = await post("/notify", { message: "Ecko Test engaged. Beep, boop, bop.", slot: "done", session_id: session });
     expect(res.status).toBe(202);
   }
   await until(async () => {
     const health = await (await fetch(`${base}/health`)).json();
-    return health.play_queue.depth === 0 && health.play_queue.in_flight_ms === null && windows().length >= 3;
-  }, 10_000, "both lines settled");
-  await Bun.sleep(800);
+    return health.play_queue.depth === 0 && health.play_queue.in_flight_ms === null && windows().length >= 2;
+  }, 15_000, "both lines settled");
+  await until(() => starts().every(({ pid }) => ended.has(pid)), 5_000, "every player stopped");
+  clearInterval(watcher);
   const played = windows();
   for (let i = 1; i < played.length; i++) {
     expect(played[i].start).toBeGreaterThanOrEqual(played[i - 1].end);

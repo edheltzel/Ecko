@@ -561,14 +561,32 @@ function cleanupAudioTempDir(dir: string): void {
 }
 
 const playbackSignal = new AsyncLocalStorage<AbortSignal>();
+const PROCESS_KILL_GRACE_MS = 1000;
+
+function playbackCancelled(): boolean {
+  return playbackSignal.getStore()?.aborted === true;
+}
+
+function terminateProcess(proc: ReturnType<typeof spawn>, onExited: () => void): void {
+  if (proc.exitCode !== null || proc.signalCode !== null) {
+    onExited();
+    return;
+  }
+  const escalate = setTimeout(() => proc.kill('SIGKILL'), PROCESS_KILL_GRACE_MS);
+  proc.once('exit', () => {
+    clearTimeout(escalate);
+    onExited();
+  });
+  proc.kill('SIGTERM');
+}
 
 function waitForProcess(proc: ReturnType<typeof spawn>, label: string, timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
     const signal = playbackSignal.getStore();
     let settled = false;
     const cancel = () => {
-      proc.kill();
-      finish(new Error(`${label} cancelled by the playback watchdog`));
+      clearTimeout(timeout);
+      terminateProcess(proc, () => finish(new Error(`${label} cancelled by the playback watchdog`)));
     };
     const finish = (error?: Error) => {
       if (settled) return;
@@ -679,6 +697,7 @@ const SLOT_SYSTEM_SOUND: Record<NotifySlot, string> = {
 async function playSlotSound(slot: NotifySlot): Promise<void> {
   const file = resolveEckoEnv(SLOT_SOUND_CONFIG_KEY[slot]) || join(import.meta.dir, "sounds", `${slot}.wav`);
   for (const candidate of [file, SLOT_SYSTEM_SOUND[slot]]) {
+    if (playbackCancelled()) break;
     try {
       await afplayFile(candidate);
       return;
@@ -801,12 +820,18 @@ function runEdgeProcess(
   });
 
   return new Promise<ProviderDiagnostic>((resolve, reject) => {
+    const signal = playbackSignal.getStore();
     let settled = false;
     const command = edgeCommandLabel(phase);
+    const cancel = () => {
+      clearTimeout(timeout);
+      terminateProcess(child, () => finish({ reason: 'cancelled', message: `${phase} cancelled by the playback watchdog` }, true));
+    };
     const finish = (diagnostic: ProviderDiagnostic, failed: boolean) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
+      signal?.removeEventListener('abort', cancel);
       const fullDiagnostic: ProviderDiagnostic = {
         phase,
         elapsed_ms: Date.now() - startedAt,
@@ -834,6 +859,8 @@ function runEdgeProcess(
         finish({ reason: 'nonzero-exit', message: `${phase} exited with code ${code}`, exit_code: code, signal: signal ? String(signal) : null }, true);
       }
     });
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once: true });
   });
 }
 
@@ -923,6 +950,7 @@ class EdgeTTSProvider implements TTSProvider {
           console.warn(`🔁 Edge TTS synth retry ${attempt}/${EDGETTS_SYNTH_RETRIES}...`);
           await Bun.sleep(EDGETTS_SYNTH_BACKOFF_MS * attempt);
         }
+        if (playbackCancelled()) return false;
         if (tmp) cleanupAudioTempDir(tmp.dir);
         tmp = createAudioTempFile('edgetts', 'mp3');
         console.log(`🌐 Edge TTS speaking (voice: ${edgettsVoice}, rate: ${rate}, timeout: ${synthTimeoutMs}ms)...`);
@@ -937,7 +965,8 @@ class EdgeTTSProvider implements TTSProvider {
         }
       }
 
-      if (synthDiagnostic) {
+      if (playbackCancelled()) return false;
+        if (synthDiagnostic) {
         // Synthesis failed after all retries → a genuine provider failure.
         recordProviderFailure('edgetts');
         if (synthDiagnostic.reason === 'timeout') {
@@ -1473,7 +1502,7 @@ export async function speakWithFallback(
   const attempts: SpeakAttempt[] = [];
 
   for (const providerName of providerOrder) {
-    if (playbackSignal.getStore()?.aborted) break;
+    if (playbackCancelled()) break;
     const provider = providers[providerName];
     if (!provider) continue;
 
