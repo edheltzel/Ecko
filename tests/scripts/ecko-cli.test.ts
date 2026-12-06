@@ -805,6 +805,36 @@ describe("ecko doctor", () => {
   );
 });
 
+describe("Native banners doctor check", () => {
+  test.each([
+    { client: { connected: true, authorization: "authorized" }, reason: undefined, expected: "connected, authorization authorized", recovery: "" },
+    { client: { connected: true, authorization: null }, reason: undefined, expected: "awaiting first acknowledgement", recovery: "" },
+    { client: { connected: false, authorization: "denied" }, reason: "app-denied", expected: "app-denied", recovery: "System Settings > Notifications > Ecko" },
+    { client: { connected: false, authorization: null }, reason: "no-visual-client", expected: "no-visual-client", recovery: "ecko menubar install" },
+    { client: { connected: true, authorization: "authorized" }, reason: "app-timeout", expected: "app-timeout", recovery: "ecko menubar install" },
+  ])("reports native client state and recovery: $expected", async ({ client, reason, expected, recovery }) => {
+    const root = mkdtempSync(join(tmpdir(), "ecko-doctor-native-"));
+    try {
+      const home = join(root, "home");
+      const bin = join(root, "bin");
+      mkdirSync(home, { recursive: true });
+      mkdirSync(bin);
+      writeExecutable(join(bin, "launchctl"), "#!/bin/bash\nexit 0\n");
+      const data = JSON.stringify({ status: "healthy", providers: {}, visual_client: client, visual: { route: "osascript", outcome: "posted", reason } });
+      const file = join(root, "health.json");
+      writeFileSync(file, data);
+      writeExecutable(join(bin, "curl"), `#!/bin/bash\ncat ${JSON.stringify(file)}\n`);
+      const result = await runCli(["doctor"], { HOME: home, PATH: `${bin}:${bunDir}:/bin:/usr/bin` });
+      expect(result.stdout).toContain("Native banners");
+      expect(result.stdout).toContain(expected);
+      if (recovery) expect(result.stdout).toContain(recovery);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+
 describe("ecko mute", () => {
   function muteEnv(root: string): { env: Record<string, string>; log: string } {
     const bin = join(root, "bin");

@@ -56,3 +56,4 @@ x 2026-12-06 2026-12-06 Rename the GitHub repo to edheltzel/Ecko and update the 
 2026-12-06 Migrate the live install to Ecko (com.ecko LaunchAgents, ~/.config/ecko) on Ed's go +echo
 2026-12-06 Echo to Ecko across code, docs and site (plan: docs/plans/ecko-rename.md) +echo +rename
 2026-12-06 After the GitHub rename: in ~/.config/gap/gap.toml rename [components.echo] to [components.ecko] with repo github.com/edheltzel/Ecko, then gap sync once the next Ecko release is tagged +echo
+x 2026-12-06 2026-12-06 Implement native notification delivery with acknowledged app route and AppleScript fallback +ecko id:native-notifications @inprogress

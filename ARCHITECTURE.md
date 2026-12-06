@@ -157,11 +157,14 @@ A `POST /notify` runs through `core/server.ts` roughly in this order:
    input is a 4xx **before** anything is queued. Optional `speak_mode`
    (`announce`/`brief`/`consult`/`think`) is parsed here: invalid is 4xx, omitted keeps
    today's density, `think` skips TTS like `voice_enabled: false`.
-3. **Banner + enqueue + ack `202`** - the macOS banner fires immediately at accept
-   (outside the queue; a superseded/dropped line keeps its banner, and a
-   `voice_enabled: false` request is banner-only and never queued), unless the request's
-   exact `visual_delivery: "native"` marker says Herdr confirmed it showed the
-   notification. A terminal OSC write does not set that marker. The validated VOICE
+3. **Banner + enqueue + ack `202`** - banner delivery starts at accept, outside the queue:
+   a superseded/dropped line keeps its banner, and `voice_enabled: false` is banner-only.
+   The exact `visual_delivery: "native"` marker skips it after confirmed Herdr delivery or
+   an opted-in terminal OSC write. Otherwise, an opted-in `/events?visual=1` client receives
+   a generic `notify` event and acknowledges via `POST /visual/:id`. No client, a negative
+   ack, disconnect, or a two-second timeout falls back to AppleScript. Core never launches
+   or names a native app; `menubar/` owns Notification Center, authorization, and validated
+   click targets. The banner switch bypasses both daemon routes. The validated VOICE
    line joins the global serial play queue (`core/play-queue.ts`) and the request returns
    immediately (`{status: "accepted", request_id}`). The queue's single consumer runs
    steps 4-6 one line at a time - a new line never plays over an in-flight one; queued

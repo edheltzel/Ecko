@@ -4,6 +4,11 @@ Ecko is ambient completion audio for coding agents. When a turn ends, a short li
 
 It is a local daemon on your Mac. Hosts do not import it. They POST JSON to `localhost:3246/notify`. A `curl` is a valid host.
 
+Banners are separate from speech. With notifications allowed, the menu bar app posts Ecko-branded
+banners with terminal-focus and dashboard actions. Without an available, authorized app, or after
+a two-second acknowledgement timeout, the daemon falls back to Script Editor banners. Focus can
+hide a notification even after the system accepts it. [Banner controls](mute-dashboard.md#silent-mode-and-banners).
+
 This page says what Ecko is, when it speaks, when it stays quiet, and how to keep a shared office quiet. When an agent is waiting on you is [When an agent needs you](#when-an-agent-needs-you). Install and first sound live in [Hear your first spoken notification](getting-started.md). Commands live in [operations.md](operations.md). The wire contract is [http-api.md](http-api.md).
 
 ## What it is not

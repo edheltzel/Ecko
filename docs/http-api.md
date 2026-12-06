@@ -21,7 +21,7 @@ every local caller that does not set that header shares one bucket. Carve-outs:
   all, so a notification flood or a burst of toggles from the dashboard, menu bar, and CLI can
   never lock you out of muting (#83). Like `/health`, the exemption uses the socket address;
   other peers get their own 10/60s bucket per endpoint.
-- `GET /`, `/dashboard`, `/dashboard/config`, and `GET /events` are loopback-only and not limited.
+- `GET /`, `/dashboard`, `/dashboard/config`, `GET /events`, and `POST /visual/:id` are loopback-only and not limited.
 - `POST /replay` - operator re-hear during a flood; abusive `n` is rejected in the handler.
 - `GET /voices` - adapters read it once per turn immediately before that turn's `/notify`.
   On the shared bucket that would halve every host's notification budget and let the read
@@ -74,7 +74,8 @@ Primary host-neutral endpoint. Body (every field optional):
 | `session_id`, `source` | - | Echoed into the daemon log for correlation |
 | `speak_mode` | - (today's density) | Optional notify density borrowed from VoiceLayer's speak names, not a fifth TTS taxonomy. `announce` (short ping, speed ×1.10), `brief` (longer explanation, ×0.90), `consult` (checkpoint/question, ×1.05), `think` (banner only, no TTS). Omitted keeps the resolved persona speed. Invalid is `400`. Adapters fill a mode when they shape a notify; they never infer `think` (silence is already `voice_enabled: false`). Converse stays out of this field. Needs-input announcements also use ordinary `/notify`; supported hosts and behavior: [`what-ecko-does.md`](what-ecko-does.md#when-an-agent-needs-you). |
 | `slot` | `generic` | Which notification sound this line earns when Ecko plays sounds instead of speech: `request` (an agent needs a response, approval, or attention), `done` (an agent finished its turn), or `generic` (everything else). Adapters set it; omitted means `generic`. Invalid is `400`. In speech mode it changes nothing. See [`POST /mode`](#post-mode) |
-| `visual_delivery` | - | Only the exact value `"native"` is recognized. An adapter sets it after Herdr's `notification.show` replies `shown: true`, or after an OSC write when terminal notifications are opted in (`ECKO_TERMINAL_NOTIFICATIONS`); the daemon then skips its own macOS banner for that request. Any other value, or omitting the field, keeps the legacy banner - raw HTTP callers are unaffected |
+| `visual_delivery` | - | Only the exact value `"native"` is recognized. An adapter sets it after Herdr's `notification.show` replies `shown: true`, or after an OSC write when terminal notifications are opted in (`ECKO_TERMINAL_NOTIFICATIONS`); the daemon then skips its own macOS banner for that request. Any other value, or omitting the field, keeps the daemon banner (app first, AppleScript fallback) - raw HTTP callers are unaffected |
+| `focus` | - | Optional click target: `{"app":"com.apple.Terminal","herdr":{"socket":"/absolute/path","pane_id":"pane-id"},"tmux":{"pane":"%1"}}`. Each member is optional. Validated before acceptance; invalid hints return `400`. Forwarded only to a visual client, never executed by core. Shared adapters fill it from terminal environment context |
 | `capture_reservation` | - | Optional converse-only reservation: client-known `reservation_id`, positive `owner_pid`, and positive `lease_ms` (at most 300000, five minutes - a completed reservation holds every later voice line, so the daemon rejects a lease that could silence it indefinitely). It opts this request into exact completion tracking and holds the play queue for the capture owner after playback completes. Ordinary callers should omit it |
 
 ### Native terminal visual delivery
@@ -87,14 +88,14 @@ host adapters attempt visual delivery before they POST to `/notify`, in this ord
 2. The adapter's explicitly owned controlling TTY, using the terminal protocol selected from
    its environment. Only when `ECKO_TERMINAL_NOTIFICATIONS` is true in config.json (default
    false); otherwise no bytes are written (`reason: "terminal-notifications-off"`).
-3. The normal `/notify` request without `visual_delivery: "native"`; the daemon then uses its
-   macOS `osascript` notification as the final visual fallback.
+3. The normal `/notify` request without `visual_delivery: "native"`; the daemon asks its
+   subscribed visual client to post a banner, with `osascript` as the final fallback.
 
 Herdr is one socket call: method `notification.show`, params `{title, body, sound: "none"}` (no `position`). Installed protocol 22 (`herdr api schema --json`, schema_version 1) defines `NotificationShowParams` as required `title` plus optional `body`, `position`, and `sound` (`none`, `done`, `request`). The success result is `{type: "notification_show", shown, reason}`. `NotificationShowReason` is `shown`, `disabled`, `rate_limited`, `no_foreground_client`, or `busy`. No pane, workspace, tab, or click field exists.
 
 `tryHerdr` (`shared/terminal-notify.ts`) maps that result as follows. `shown: true` is native success (`route: "herdr"`) and stops the chain. Any other result is `unavailable`, with `reason` set to Herdr's reason string, or `"not-shown"` when the reason is missing. A socket or parse error is `failed` with the error message. No Herdr session or socket context never calls Herdr (`reason: "no-herdr-context"`). Unavailable and failed both continue to the terminal route. An opted-in terminal `shown` replaces the Herdr result. A terminal `failed` is returned alone (the Herdr reason is dropped). If the terminal route is also unavailable, the reason is `"<herdr reason>; <terminal reason>"` and the daemon still shows the AppleScript banner.
 
-Click-to-focus is not available on this route. `notification.show` cannot name a target, and Ecko does not focus panes itself. Herdr's `keys.open_notification_target` only focuses a target Herdr already attached; Ecko cannot set it.
+Click-to-focus is not available on the adapter-owned Herdr toast: `notification.show` cannot name a target. The separate app banner route below uses validated focus hints.
 
 The native marker is an exact success contract. It is added after Herdr reports
 `status: "shown"`, or after an opted-in terminal write; the daemon then suppresses its
@@ -133,9 +134,10 @@ value; it reports `shown` for a confirmed Herdr delivery or an opted-in terminal
 write, plus `route` (`herdr` or `terminal`) and, for terminal delivery, the terminal name. The daemon's `/health`, `~/Library/Logs/ecko.log`, and the audio lifecycle and
 voice-resolution logs remain the authoritative service diagnostics.
 
-A macOS notification from **Script Editor** is the daemon's banner. Each notification
-shows once: the daemon banner by default, Herdr when it confirms `shown: true`, or the
-terminal when `ECKO_TERMINAL_NOTIFICATIONS` is on. If Herdr's UI then fails to render the
+A macOS notification from **Ecko** is posted by the menu bar app. **Script Editor** means
+AppleScript fallback: the app is absent, unauthorized, failed, disconnected, or did not ack
+within two seconds. Herdr when it confirms `shown: true`, or an opted-in terminal, replaces
+both daemon banner routes. If Herdr's UI then fails to render the
 toast, that is a host-display boundary, not duplicate Ecko delivery.
 For focused WezTerm diagnostics, `notification_handling="AlwaysShow"` can be supplied as a
 temporary command-line override. Do not change the user's global WezTerm configuration merely
@@ -300,7 +302,45 @@ Live state for the dashboard and the menu bar app, as Server-Sent Events (`text/
 - After any change to mute, mode, banner or feedback, from any client, and when a timed mute expires: another `event: state`, within about 250 ms. A rejected write sends nothing.
 - Every 15 s: a `: ping` comment to keep the connection open.
 
-No event ids and no replay. A client that reconnects gets the current state on connect.
+No SSE event ids and no replay. A client that reconnects gets the current state on connect.
+
+### Native visual client
+
+A local app opts in with `GET /events?visual=1`, without an `Origin` header. Any `Origin`
+is rejected with `403`; ordinary dashboard readers never receive notification text.
+The most recent visual connection wins; older streams keep state events only. Replacing or
+disconnecting a visual client immediately falls its pending requests back to AppleScript.
+
+```text
+event: notify
+data: {"id":"<uuid-v4>","title":"Ecko","body":"Task complete","slot":"done","expires_at":"<ISO timestamp>","focus":{"app":"com.apple.Terminal"}}
+```
+
+The title and body are sanitized exactly like the fallback banner, with markers stripped
+from the body. `slot` is `request`, `done`, or `generic`; `focus` is optional. Do not post
+at or after `expires_at`. The ack window defaults to 2000 ms (`ECKO_VISUAL_ACK_TIMEOUT_MS`,
+200-10000). Banners off and the exact native marker bypass this event.
+
+## `POST /visual/:id`
+
+Loopback and local `Host` only, same-origin write guard, exempt from rate limiting. The
+unguessable id is sent only to the opted-in visual client. Body:
+
+```json
+{"outcome":"posted","authorization":"authorized","listed":true,"detail":"optional, at most 200 characters"}
+```
+
+`outcome` is required: `posted`, `denied`, `failed`, or `expired`. Optional `authorization`
+is `authorized`, `denied`, `notDetermined`, `provisional`, or `ephemeral`; `listed` is an
+optional boolean. The app sends `posted` only after Notification Center accepts `add()`
+with full authorization and alerts enabled. `listed` reports whether the notification was
+returned by `deliveredNotifications()`, not whether a banner was seen.
+
+- `200 {"accepted":true}`: ack accepted; a duplicate posted ack is idempotent.
+- `409 {"accepted":false,"reason":"fell-back"}`: already fell back; remove the app's delivered notification with this id.
+- `404`: unknown id; completed ids are retained for 60 seconds, at most 1024.
+- `400`: malformed body, unknown outcome/authorization, or oversized detail.
+- Denied, failed, expired, timeout, and disconnect all use the AppleScript fallback. Pending requests are bounded to 256; overflow falls back immediately.
 
 ## `POST /feedback`
 
@@ -393,11 +433,16 @@ status, `macos_fallback_voice`, pronunciation rule count, emotional preset count
 been playing (null when idle), and whether the consumer has outlived its own watchdog),
 `banner` (`{enabled}` - see [`POST /banner`](#post-banner)),
 `feedback` (`{enabled}` - see [`POST /feedback`](#post-feedback)),
-`visual` (`{route, outcome, at}` | `null` - the most recent banner attempt;
-`route` is `osascript` or `native`, `outcome` is `posted`, `failed`, `spawn-error`,
-`skipped`, or `disabled` (banners are off); `posted` means `osascript` exited 0, not that Notification Center
-displayed it; `skipped` means the request carried `visual_delivery: "native"` so the
-daemon did not try; `null` until the first accepted notification), live
+`visual` (`{route, outcome, at, reason?}` | `null` - the most recent completed banner attempt;
+`route` is `app`, `osascript`, or `native`; `outcome` is `posted`, `failed`, `spawn-error`,
+`skipped`, or `disabled`. For `app`, `posted` means Notification Center accepted it with
+authorization and alerts enabled; for `osascript`, only that the process exited 0.
+Neither proves the user saw a banner: Focus and system settings can hide it.
+`reason` explains fallbacks: `no-visual-client`, `app-denied`, `app-failed`, `app-timeout`,
+`app-disconnected`, or `app-expired`. `skipped` means `visual_delivery: "native"`;
+`null` until an attempt completes. `visual_client` reports `{connected, authorization,
+last_ack_at}`; authorization and last ack start as null and describe the last received ack,
+not a live system-permission probe. Live
 `circuit_breakers` state (per-provider `open`/`failures`, plus `threshold` and
 `reset_after_ms`), the current mute state (`mute: {muted, muted_until, scope, resume?}` - `muted` is the speaker flag; `scope` is `tts` | `mic` | `all`; `resume` is the standing mute a snooze returns to), the output mode (`mode`: `speech` | `sounds` | `silent`), the capture
 guard (`capture_guard: {path, state}` - the resolved recording-state file and its current

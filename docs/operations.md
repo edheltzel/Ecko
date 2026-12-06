@@ -252,7 +252,11 @@ like silence. Switch to a known-audible output, resend the test, and restore you
 `cli/ecko why` prints whether the daemon is answering, the mute state, the output
 mode, and the last banner attempt (`route`, `outcome`, `at` from `/health`).
 `unavailable` means no notification has been accepted since the daemon started.
-`posted` means `osascript` exited 0, not that Notification Center displayed it.
+For `osascript`, `posted` means the process exited 0. For `app`, it means Notification Center
+accepted the request with authorization and alerts enabled. Neither proves a banner was seen.
+`cli/ecko doctor` reports the native visual client's connection and authorization, plus the last
+fallback reason from `/health`. If Ecko's notification permission is off, allow it in System
+Settings > Notifications > Ecko; if the app is absent or not running, use `cli/ecko menubar install`.
 
 `cli/ecko notify "text"` sends one banner-only probe (`voice_enabled: false`), so
 it never speaks. It refuses to send unless `/health` answers.
