@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { accessSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { accessSync, closeSync, constants, cpSync, openSync, writeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ECKO_CONFIG_KEYS, canonicalEckoKey, eckoConfigPath, eckoConfigWritePath, eckoEnvValue, legacyEckoEnvPaths, parseDotenvFile, validateEckoConfig } from "../shared/ecko-env";
@@ -96,7 +96,7 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
   let committed = false;
   function makeDirectory(path: string) {
     assertOutsideLegacy(path);
-    const first = mkdirSync(path, { recursive: true });
+    const first = mkdirSync(path, { recursive: true, mode: 0o700 });
     if (first === undefined) return;
     const paths: string[] = [];
     for (let directory = path; ; directory = dirname(directory)) {
@@ -126,6 +126,7 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
       assertOutsideLegacy(entry.destination);
       renameSync(entry.staged, entry.destination);
       installed.push(entry.destination);
+      if (basename(entry.destination).startsWith(".env") && lstatSync(entry.destination).isFile()) chmodSync(entry.destination, 0o600);
     }
     if (content !== null) {
       makeDirectory(dirname(configFile));
@@ -133,7 +134,12 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
       const temporary = assertOutsideLegacy(join(stage, "config.json"));
       writeFileSync(temporary, content, { flag: "wx", mode: 0o600 });
       if (backup !== null) {
-        writeFileSync(assertOutsideLegacy(backup), raw, { flag: constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode: 0o600 });
+        const descriptor = openSync(assertOutsideLegacy(backup), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+        try {
+          writeSync(descriptor, raw);
+        } finally {
+          closeSync(descriptor);
+        }
         backupWritten = true;
       }
       renameSync(temporary, assertOutsideLegacy(configFile));
