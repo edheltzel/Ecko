@@ -381,22 +381,6 @@ link_workspace() {
 # health probe on :3246. Reporting, non-destructive scope, and the
 # ELEVENLABS_API_KEY carve-out live in the script; re-source ecko-port.sh after
 # it so ECKO_PORT reflects a freshly migrated value.
-# Echo kept its config in ~/.config/echo. Copy it to ~/.config/ecko once, before
-# anything resolves config, and keep the original; ECHO_* keys in the copy are
-# renamed by migrate-config.ts below.
-migrate_echo_config_dir() {
-  local current="$HOME/.config/ecko" entry name
-  [ -d "$LEGACY_CONFIG_DIR" ] || return 0
-  bun run "$REPO_ROOT/scripts/migrate-config.ts" --check-destination
-  mkdir -p "$current"
-  for entry in "$LEGACY_CONFIG_DIR"/* "$LEGACY_CONFIG_DIR"/.[!.]* "$LEGACY_CONFIG_DIR"/..?*; do
-    [ -e "$entry" ] || [ -L "$entry" ] || continue
-    name="$(basename "$entry")"
-    [ ! -e "$current/$name" ] && [ ! -L "$current/$name" ] || continue
-    echo "> Copying $entry to $current/$name (the original stays in place)"
-    cp -Rp "$entry" "$current/$name"
-  done
-}
 
 # Runtime state (mute, output mode, banner, feedback) lives beside the payload.
 # Carry each file the new daemon has not written yet, so a snooze or a chosen
@@ -428,7 +412,6 @@ preflight() {
     exit 1
   fi
 
-  migrate_echo_config_dir
   migrate_legacy_config
   migrate_echo_state
   link_workspace
