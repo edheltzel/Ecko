@@ -28,10 +28,10 @@ Ecko listens on `localhost:3246`. The default provider, Microsoft Edge TTS, send
 **1. Install the core**
 
 ```bash
-npx ecko-cli install --adapter none
+git clone https://github.com/edheltzel/Ecko.git
+cd Ecko
+cli/ecko install --adapter none
 ```
-
-Or from a clone: `git clone https://github.com/edheltzel/Ecko.git && cd Ecko && cli/ecko install --adapter none`.
 
 The output ends with `OK ecko is healthy on :3246`.
 
