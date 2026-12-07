@@ -353,3 +353,24 @@ test("a config override cannot traverse a regular file before a parent component
   expect(readFileSync(join(f.home, "config.json"), "utf8")).toBe('{"ECKO_DEFAULT_TITLE":"Untouched"}');
   expect(existsSync(f.current)).toBe(false);
 });
+
+for (const nested of [false, true]) {
+  test(`dangling Ecko directory links preserve their subtree without blocking other copies (nested: ${nested})`, () => {
+    const f = fixture();
+    put(join(f.legacy, "sounds/new.wav"), "Echo sound");
+    put(join(f.legacy, "config.json"), '{"ECHO_DEFAULT_TITLE":"Copied"}');
+    const directory = nested ? "sounds/nested" : "sounds";
+    if (nested) put(join(f.legacy, directory, "new.wav"), "Nested sound");
+    mkdirSync(dirname(join(f.current, directory)), { recursive: true });
+    const missing = join(f.home, "missing-sounds");
+    symlinkSync(missing, join(f.current, directory));
+    const result = f.run(false);
+    expect(result.code).toBe(0);
+    expect(result.output).not.toContain("Skipping config migration");
+    expect(lstatSync(join(f.current, directory)).isSymbolicLink()).toBe(true);
+    expect(existsSync(missing)).toBe(false);
+    expect(JSON.parse(readFileSync(join(f.current, "config.json"), "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Copied" });
+    expect(readFileSync(join(f.legacy, "config.json"), "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Copied"}');
+  });
+}
+
