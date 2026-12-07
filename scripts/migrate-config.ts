@@ -20,6 +20,7 @@ function resolveMigrationPath(path: string, seen = new Set<string>()): string {
   const absolute = isAbsolute(path) ? path : `${process.cwd()}${sep}${path}`;
   let current: string = sep;
   for (const component of absolute.split(sep)) {
+    if (present(current) && !statSync(current).isDirectory()) throw new Error(`${current} is not a directory`);
     if (component === "" || component === ".") continue;
     if (component === "..") {
       current = dirname(current);

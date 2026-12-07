@@ -343,3 +343,13 @@ mock.module("node:fs", () => ({ ...fs, writeFileSync(path, ...args) {
   expect(readFileSync(join(f.current, "config.json"), "utf8")).toBe(original);
   expect(readdirSync(f.current)).toEqual(["config.json"]);
 });
+test("a config override cannot traverse a regular file before a parent component", () => {
+  const f = fixture();
+  put(join(f.home, "not-a-directory"), "file");
+  put(join(f.home, "config.json"), '{"ECKO_DEFAULT_TITLE":"Untouched"}');
+  put(join(f.legacy, ".env"), "ECHO_DEFAULT_TITLE=Legacy\n");
+  const result = f.run(false, { ECKO_CONFIG_FILE: `${f.home}/not-a-directory/../config.json` });
+  expect(result.output).toContain("Skipping config migration");
+  expect(readFileSync(join(f.home, "config.json"), "utf8")).toBe('{"ECKO_DEFAULT_TITLE":"Untouched"}');
+  expect(existsSync(f.current)).toBe(false);
+});
