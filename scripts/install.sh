@@ -634,7 +634,7 @@ restore_echo_installation() {
       "$HOME/Library/LaunchAgents/com.echo.plist"|"$LEGACY_MENU_PLIST") mv "$backup" "$original" ;;
     esac
   done
-  if ! jobs="$(launchctl list 2>/dev/null)" || printf '%s\n' "$jobs" | grep -Eq '[[:space:]]com\.ecko$'; then
+  if ! jobs="$(launchctl list 2>/dev/null)" || grep -Eq '[[:space:]]com\.ecko$' <<< "$jobs"; then
     echo "ROLLBACK INCOMPLETE: could not verify com.ecko stopped. Echo jobs were not reloaded." >&2
     echo "Recovery: launchctl bootout gui/$UID/$SERVICE_NAME" >&2
     for legacy in ${ECHO_LOADED[@]+"${ECHO_LOADED[@]}"}; do

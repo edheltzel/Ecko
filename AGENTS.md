@@ -89,7 +89,7 @@ The installer unloads and quarantines the legacy `com.pai.voice-server` and
 `com.ecko`). Do not resurrect the old services. A failed first cutover from Echo is the
 exception: every failure until Ecko is healthy restores its quarantined daemon/menu plists
 and removes the new `com.ecko` plist. Boot out `gui/$UID/com.ecko` with unload fallback and
-verify it is absent from `launchctl list` before reloading only the Echo jobs loaded before
+verify it is absent from `launchctl list` using a here-string (no early-exit grep pipeline under pipefail) before reloading only the Echo jobs loaded before
 the attempt. If removal cannot be verified, leave Echo stopped and print recovery commands.
 
 ## Development workflow
