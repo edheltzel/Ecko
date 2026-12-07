@@ -272,3 +272,74 @@ test("a nested copied .env is owner-only too", () => {
   expect(migrateWithUmask(f.home).exitCode).toBe(0);
   expect(statSync(join(f.current, "profiles/work/.env")).mode & 0o777).toBe(0o600);
 });
+test("matching config directories merge missing children without replacing Ecko files", () => {
+  const f = fixture();
+  put(join(f.current, "sounds/nested/kept.wav"), "Ecko");
+  put(join(f.legacy, "sounds/nested/kept.wav"), "Echo");
+  put(join(f.legacy, "sounds/nested/new.wav"), "new");
+  put(join(f.legacy, "sounds/nested/.env.local"), "scratch-secret");
+  symlinkSync("new.wav", join(f.legacy, "sounds/nested/linked.wav"));
+  symlinkSync("missing.wav", join(f.legacy, "sounds/nested/dangling.wav"));
+  const result = f.run(false);
+  expect(result.code).toBe(0);
+  expect(readFileSync(join(f.current, "sounds/nested/kept.wav"), "utf8")).toBe("Ecko");
+  expect(existsSync(join(f.current, "sounds/nested/new.wav"))).toBe(true);
+  expect(readFileSync(join(f.current, "sounds/nested/new.wav"), "utf8")).toBe("new");
+  expect(lstatSync(join(f.current, "sounds/nested/linked.wav")).isSymbolicLink()).toBe(false);
+  expect(statSync(join(f.current, "sounds/nested/.env.local")).mode & 0o777).toBe(0o600);
+  expect(existsSync(join(f.current, "sounds/nested/dangling.wav"))).toBe(false);
+  expect(f.run(false).code).toBe(0);
+  expect(readFileSync(join(f.legacy, "sounds/nested/kept.wav"), "utf8")).toBe("Echo");
+});
+
+test("config overrides follow directory symlinks before parent components", () => {
+  const f = fixture();
+  put(join(f.home, "dotfiles/config.json"), '{"ECHO_DEFAULT_TITLE":"Selected"}');
+  put(join(f.home, "config.json"), '{"ECHO_DEFAULT_TITLE":"Unselected"}');
+  mkdirSync(join(f.home, "dotfiles/sub"));
+  symlinkSync(join(f.home, "dotfiles/sub"), join(f.home, "link"));
+  const selected = `${f.home}/link/../config.json`;
+  const result = f.run(false, { ECKO_CONFIG_FILE: selected });
+  expect(result.code).toBe(0);
+  expect(JSON.parse(readFileSync(selected, "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Selected" });
+  expect(readFileSync(join(f.home, "config.json"), "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Unselected"}');
+  expect(readFileSync(join(f.home, "dotfiles/config.json.bak"), "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Selected"}');
+});
+
+test("a parent component cannot bypass the legacy storage guard after a directory symlink", () => {
+  const f = fixture();
+  put(join(f.legacy, "config.json"), '{"ECHO_DEFAULT_TITLE":"Legacy"}');
+  mkdirSync(join(f.legacy, "sub"));
+  symlinkSync(join(f.legacy, "sub"), join(f.home, "link"));
+  const result = f.run(false, { ECKO_CONFIG_FILE: `${f.home}/link/../config.json` });
+  expect(result.code).toBe(1);
+  expect(result.output).toContain("Refusing config migration");
+  expect(readFileSync(join(f.legacy, "config.json"), "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Legacy"}');
+});
+
+test("a failed backup write removes the partial backup and rolls back copies", () => {
+  const f = fixture();
+  const original = '{"ECHO_DEFAULT_TITLE":"Original"}';
+  put(join(f.current, "config.json"), original);
+  put(join(f.legacy, "sounds/new.wav"), "new");
+  const preload = join(f.home, "fail-backup.ts");
+  put(preload, `import * as fs from "node:fs";
+import { mock } from "bun:test";
+const write = fs.writeFileSync;
+mock.module("node:fs", () => ({ ...fs, writeFileSync(path, ...args) {
+  if (typeof path === "number") {
+    write(path, "partial");
+    throw new Error("injected backup write failure");
+  }
+  return write(path, ...args);
+} }));`);
+  const result = Bun.spawnSync([process.execPath, "--preload", preload, join(repo, "scripts/migrate-config.ts")], {
+    cwd: f.home,
+    env: { HOME: f.home, PATH: "/bin:/usr/bin" },
+    stdout: "pipe", stderr: "pipe",
+  });
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr.toString()).toContain("injected backup write failure");
+  expect(readFileSync(join(f.current, "config.json"), "utf8")).toBe(original);
+  expect(readdirSync(f.current)).toEqual(["config.json"]);
+});
