@@ -1,6 +1,6 @@
 {
   "name": "ecko-cli",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Local voice daemon that speaks coding-agent notifications on macOS",
   "type": "module",
   "repository": {

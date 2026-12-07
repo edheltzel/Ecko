@@ -72,7 +72,7 @@ payload but keeps the source directory, because adapter registrations still poin
 Bun is still required; the installer stops with an install hint when it is missing. The rest of
 this page shows `cli/ecko` from a clone. Under npm, use `npx ecko-cli` in its place.
 
-From 1.0.2 the package is `ecko-cli`; `agent-echo` remains a command alias, alongside `ecko`.
+From 1.0.3 the package is `ecko-cli`; `agent-echo` remains a command alias, alongside `ecko`.
 Existing installations upgrade with `npx ecko-cli@latest update`; the source directory stays
 unchanged, and launchers using the old `cli/agent-echo` path keep working.
 

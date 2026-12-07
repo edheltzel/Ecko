@@ -2,7 +2,7 @@
 
 Owner: Home Boy (tab:main, coordinator). Every agent reports to Home Boy, never to Ed.
 
-Follow-up: Ed picked npm `ecko-cli` from 1.0.2, retaining the `agent-echo` command alias.
+Follow-up: Ed picked npm `ecko-cli` from 1.0.3, retaining the `agent-echo` command alias.
 
 ## Decision
 

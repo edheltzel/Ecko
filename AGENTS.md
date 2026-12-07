@@ -169,7 +169,7 @@ bins all run `cli/ecko-cli`. Keep `cli/agent-echo` as a compatibility launcher f
 `package.json`, runs `bun test`, and calls `npm publish` through npm trusted publishing (OIDC,
 provenance), so there is no npm token in CI. After the first `ecko-cli` publish, configure its
 trusted publisher on npmjs.com (repo `edheltzel/Ecko`, workflow `publish.yml`). History:
-`atlas-echo` 0.13.1-0.13.2, then `agent-echo` 0.13.3-1.0.1, then `ecko-cli` from 1.0.2.
+`atlas-echo` 0.13.1-0.13.2, then `agent-echo` 0.13.3-1.0.2, then `ecko-cli` from 1.0.3.
 npm drops `bun.lock` from tarballs, so
 `scripts/install.sh` links the workspace without `--frozen-lockfile` when no lockfile is present.
 `tests/scripts/npm-ecko-cli.test.ts` packs the tarball and checks its contents and the staged
