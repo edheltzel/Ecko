@@ -38,4 +38,10 @@ jobs:
       - name: Package contents
         run: npm pack --dry-run
       - name: Publish to npm (trusted publishing, provenance)
-        run: npm publish
+        run: |
+          spec="$(node -p 'const p=require("./package.json"); p.name+"@"+p.version')"
+          if [ "$(npm view "$spec" version 2>/dev/null)" = "${spec##*@}" ]; then
+            echo "$spec is already on npm; nothing to publish"
+            exit 0
+          fi
+          npm publish
