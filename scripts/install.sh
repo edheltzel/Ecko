@@ -394,18 +394,27 @@ link_workspace() {
 # Carry each file the new daemon has not written yet, so a snooze or a chosen
 # mode survives the rename. The old payload, staged source and menu app are not
 # state and stay in the old directory.
-migrate_echo_state() {
+pending_echo_state() {
   [ -d "$LEGACY_SUPPORT_DIR" ] || return 0
   local entry name
-  mkdir -p "$SUPPORT_DIR"
   for entry in "$LEGACY_SUPPORT_DIR"/* "$LEGACY_SUPPORT_DIR"/.[!.]*; do
     [ -e "$entry" ] || continue
     name="$(basename "$entry")"
     case "$name" in payload|source|source.*|EchoMenu.app) continue ;; esac
     [ -e "$SUPPORT_DIR/$name" ] && continue
-    echo "> Carrying Echo state $name into $SUPPORT_DIR"
-    cp -Rp "$entry" "$SUPPORT_DIR/$name"
+    printf '%s\n' "$name"
   done
+}
+
+migrate_echo_state() {
+  [ -d "$LEGACY_SUPPORT_DIR" ] || return 0
+  local name
+  mkdir -p "$SUPPORT_DIR"
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    echo "> Carrying Echo state $name into $SUPPORT_DIR"
+    cp -Rp "$LEGACY_SUPPORT_DIR/$name" "$SUPPORT_DIR/$name"
+  done <<< "$(pending_echo_state)"
 }
 
 migrate_legacy_config() {
@@ -953,12 +962,16 @@ check_installation() {
   fi
 
   local legacy_item
-  for legacy_item in "$HOME/Library/LaunchAgents/com.echo.plist" "$LEGACY_MENU_PLIST" "$LEGACY_SUPPORT_DIR"; do
+  for legacy_item in "$HOME/Library/LaunchAgents/com.echo.plist" "$LEGACY_MENU_PLIST"; do
     if [ -e "$legacy_item" ]; then
       printf '      STALE pre-rename Echo install: %s (install migrates it)\n' "$legacy_item"
       stale=1
     fi
   done
+  if [ -n "$(pending_echo_state)" ]; then
+    printf '      STALE pre-rename Echo state not yet carried from %s (install migrates it)\n' "$LEGACY_SUPPORT_DIR"
+    stale=1
+  fi
   if [ -d "$LEGACY_CONFIG_DIR" ] && [ ! -e "$HOME/.config/ecko" ]; then
     printf '      STALE %s not yet copied to %s (install copies it)\n' "$LEGACY_CONFIG_DIR" "$HOME/.config/ecko"
     stale=1

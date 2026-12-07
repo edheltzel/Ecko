@@ -65,7 +65,7 @@ stage_source() {
   mkdir -p "$parent"
   rm -rf "$stage"
   mkdir -p "$stage"
-  (cd "$PACKAGE_ROOT" && tar --exclude=./node_modules --exclude='./adapters/*/node_modules' -cf - .) \
+  (cd "$PACKAGE_ROOT" && tar --exclude=./.git --exclude=./.worktrees --exclude=./node_modules --exclude='./adapters/*/node_modules' -cf - .) \
     | (cd "$stage" && tar -xf -)
   if [ -e "$SOURCE_HOME" ]; then mv "$SOURCE_HOME" "$old"; fi
   mv "$stage" "$SOURCE_HOME"

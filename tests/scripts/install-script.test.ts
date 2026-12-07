@@ -991,6 +991,10 @@ exit 0
       const log = readFileSync(launchctlLog, "utf8");
       expect(log.indexOf("unload")).toBeLessThan(log.lastIndexOf("load "));
       expect(result.stdout).toContain("Migrated com.echo com.echo.menu onto com.ecko");
+
+      const check = await runInstall(["--check"], { HOME: home, PATH: `${bin}:/bin:/usr/bin:/usr/sbin:/sbin` });
+      expect(check.stdout).not.toContain(`STALE pre-rename Echo install: ${oldSupport}`);
+      expect(check.exitCode).toBe(0);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
