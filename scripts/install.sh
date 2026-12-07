@@ -211,6 +211,7 @@ EOF
 # run, with KeepAlive respawning it: repoint `current` at the copy that was live
 # before this run and reload that, so the operator is left on a working daemon.
 rollback_payload() {
+  local echo_restored="${1:-1}"
   if [ -z "$PAYLOAD_ROLLBACK" ] || [ ! -d "$PAYLOAD_ROLLBACK" ]; then
     echo "No previously working payload to roll back to — leaving the newly staged one in place." >&2
     return 0
@@ -222,7 +223,9 @@ rollback_payload() {
     launchctl load "$PLIST_PATH" 2>/dev/null || true
   fi
   sleep 2
-  if health_ok; then
+  if [ "$echo_restored" -ne 1 ]; then
+    echo "ROLLBACK INCOMPLETE: Echo was not restored; follow the recovery steps above. Check logs: $LOG_PATH" >&2
+  elif health_ok; then
     echo "Restored the payload that was running before this install. Check logs: $LOG_PATH" >&2
   else
     echo "ROLLBACK INCOMPLETE: the restored payload did not answer /health on :${ECKO_PORT} either." >&2
@@ -654,8 +657,9 @@ finish_failed_cutover() {
   trap - EXIT
   set +e
   if [ "$status" -ne 0 ]; then
-    restore_echo_installation
-    rollback_payload
+    local echo_restored=1
+    restore_echo_installation || echo_restored=0
+    rollback_payload "$echo_restored"
   fi
   exit "$status"
 }

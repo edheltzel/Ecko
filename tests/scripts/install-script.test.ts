@@ -1048,6 +1048,7 @@ exit 0
       const result = await runInstall(["--adapter", "none"], { HOME: home, PATH: `${bin}:/bin:/usr/bin:/usr/sbin:/sbin` });
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toContain("ROLLBACK INCOMPLETE");
+      expect(result.stderr).not.toContain("Restored the payload");
       expect(existsSync(loaded)).toBe(false);
       expect(existsSync(menuLoaded)).toBe(false);
     } finally {
