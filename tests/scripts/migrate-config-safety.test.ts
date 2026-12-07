@@ -373,4 +373,31 @@ for (const nested of [false, true]) {
     expect(readFileSync(join(f.legacy, "config.json"), "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Copied"}');
   });
 }
+for (const install of [false, true]) {
+  for (const support of [false, true]) {
+    for (const directoryLink of [false, true]) {
+      test(`external config selectors refuse resolved Echo file targets (install: ${install}, support: ${support}, directory link: ${directoryLink})`, () => {
+        const f = fixture();
+        const original = '{"ECHO_DEFAULT_TITLE":"Echo original"}';
+        const external = join(f.home, "dotfiles/echo/config.json");
+        put(external, original);
+        const legacy = support ? join(f.home, "Library/Application Support/echo") : f.legacy;
+        mkdirSync(legacy, { recursive: true });
+        if (directoryLink) {
+          symlinkSync(dirname(external), join(legacy, "linked-profile"));
+        } else {
+          symlinkSync(external, join(legacy, "config.json"));
+        }
+        put(join(f.legacy, "sounds/unrelated.wav"), "untouched");
+        const result = f.run(install, { ECKO_CONFIG_FILE: external });
+        expect(result.code).toBe(1);
+        expect(result.output).toContain("Refusing config migration");
+        expect(readFileSync(external, "utf8")).toBe(original);
+        expect(existsSync(`${external}.bak`)).toBe(false);
+        expect(existsSync(f.current)).toBe(false);
+        expect(existsSync(join(f.home, "Library/LaunchAgents/com.ecko.plist"))).toBe(false);
+      });
+    }
+  }
+}
 

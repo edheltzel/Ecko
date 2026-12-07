@@ -3,6 +3,7 @@ import { accessSync, closeSync, constants, cpSync, openSync, existsSync, lstatSy
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ECKO_CONFIG_KEYS, canonicalEckoKey, eckoConfigPath, eckoConfigWritePath, eckoEnvValue, legacyEckoEnvPaths, parseDotenvFile, validateEckoConfig } from "../shared/ecko-env";
+const legacyFileTargets = new Set<string>();
 
 const home = process.env.HOME ?? homedir();
 const legacyDirectories = [join(home, ".config/echo"), join(home, "Library/Application Support/echo")];
@@ -54,6 +55,9 @@ function assertOutsideLegacy(path: string): string {
     if (contains(root, target)) {
       throw new LegacyDestinationError(`${path} resolves inside legacy Echo storage (${root}). Choose an Ecko destination outside that directory.`);
     }
+  }
+  if (legacyFileTargets.has(target)) {
+    throw new LegacyDestinationError(`${path} resolves to a legacy Echo file (${target}). Choose an Ecko destination outside legacy Echo storage.`);
   }
   return target;
 }
@@ -171,6 +175,7 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
 }
 
 function migrate() {
+    collectLegacyFileTargets();
   const current = assertOutsideLegacy(join(home, ".config/ecko"));
   const copies: CopyEntry[] = [];
   const destinations: string[] = [];
@@ -297,4 +302,20 @@ function removeMigrationPath(path: string) {
   }
   if (entry.isDirectory()) rmdirSync(path);
   else rmSync(path, { force: true });
+}
+function collectLegacyFileTargets() {
+  const visited = new Set<string>();
+  function visit(path: string) {
+    const target = resolveMigrationPath(path);
+    if (!existsSync(path) || !statSync(path).isDirectory()) {
+      legacyFileTargets.add(target);
+      return;
+    }
+    if (visited.has(target)) return;
+    visited.add(target);
+    for (const name of readdirSync(path)) visit(join(path, name));
+  }
+  for (const directory of legacyDirectories) {
+    if (existsSync(directory)) visit(directory);
+  }
 }
