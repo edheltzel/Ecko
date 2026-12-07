@@ -85,17 +85,18 @@ test("external config selectors cannot bypass validation of the copied config di
   expect(existsSync(join(f.home, "Library/Application Support/ecko"))).toBe(false);
 });
 
-test("copied legacy config symlinks are rejected before any destination entries appear", () => {
+test("legacy config symlinks into Echo storage are copied as Ecko files and leave Echo untouched", () => {
   const f = fixture();
   const original = '{"ECHO_DEFAULT_TITLE":"Untouched"}';
   put(join(f.legacy, "selected.json"), original);
   put(join(f.legacy, ".env"), "ECHO_DEFAULT_TITLE=Legacy\n");
   symlinkSync(join(f.legacy, "selected.json"), join(f.legacy, "config.json"));
   const result = f.run();
-  expect(existsSync(f.current) ? readdirSync(f.current) : []).toEqual([]);
-  expect(result.code).toBe(1);
-  expect(result.output).toContain("Refusing config migration");
+  expect(result.code).toBe(0);
+  expect(lstatSync(join(f.current, "config.json")).isSymbolicLink()).toBe(false);
+  expect(JSON.parse(readFileSync(join(f.current, "config.json"), "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Untouched" });
   expect(readFileSync(join(f.legacy, "selected.json"), "utf8")).toBe(original);
+  expect(lstatSync(join(f.legacy, "config.json")).isSymbolicLink()).toBe(true);
 });
 
 test("read-only copy destinations gracefully skip migration without partial files", () => {
@@ -111,16 +112,16 @@ test("read-only copy destinations gracefully skip migration without partial file
   expect(readdirSync(dirname(f.current)).sort()).toEqual(["echo", "ecko"]);
 });
 
-test("nested copied symlinks into legacy support storage reject the whole migration", () => {
+test("dangling nested Echo links are skipped and nothing is written into Echo support storage", () => {
   const f = fixture();
   put(join(f.legacy, "config.json"), '{"ECHO_DEFAULT_TITLE":"Legacy"}');
   mkdirSync(join(f.legacy, "nested"));
   const support = join(f.home, "Library/Application Support/echo");
   mkdirSync(support, { recursive: true });
   symlinkSync(join(support, "missing.json"), join(f.legacy, "nested/state.json"));
-  const result = f.run();
-  expect(result.code).toBe(1);
-  expect(existsSync(f.current) ? readdirSync(f.current) : []).toEqual([]);
+  const result = f.run(false);
+  expect(result.code).toBe(0);
+  expect(existsSync(join(f.current, "nested/state.json"))).toBe(false);
   expect(readdirSync(support)).toEqual([]);
 });
 
@@ -150,7 +151,7 @@ test("ordinary Echo config directories migrate once and keep dotfiles and origin
   expect(readdirSync(f.current).sort()).toEqual([".env", "config.json", "config.json.bak", "nested"]);
 });
 
-test("safe copied config symlinks remain links and migrate their external target", () => {
+test("an external config link is copied into Ecko without rewriting its target", () => {
   const f = fixture();
   const selected = join(f.home, "selected/config.json");
   const original = '{"ECHO_DEFAULT_TITLE":"Selected"}';
@@ -159,9 +160,9 @@ test("safe copied config symlinks remain links and migrate their external target
   symlinkSync(selected, join(f.legacy, "config.json"));
   const result = f.run(false);
   expect(result.code).toBe(0);
-  expect(lstatSync(join(f.current, "config.json")).isSymbolicLink()).toBe(true);
-  expect(JSON.parse(readFileSync(selected, "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Selected" });
-  expect(readFileSync(`${selected}.bak`, "utf8")).toBe(original);
+  expect(lstatSync(join(f.current, "config.json")).isSymbolicLink()).toBe(false);
+  expect(JSON.parse(readFileSync(join(f.current, "config.json"), "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Selected" });
+  expect(readFileSync(selected, "utf8")).toBe(original);
 });
 
 test("a write failure inside a copied read-only directory rolls back all copied entries", () => {
@@ -200,7 +201,21 @@ test("a copied relative link cannot reach Echo storage through an Ecko-side brid
   }
 });
 
-test("migration writes through the same link target it read and backs up those bytes", () => {
+test("a dotfiles-linked Echo config is copied into Ecko and the shared file is never rewritten", () => {
+  const f = fixture();
+  const shared = join(f.home, "dotfiles/echo/config.json");
+  put(shared, '{"ECHO_DEFAULT_TITLE":"Dotfiles"}');
+  mkdirSync(f.legacy, { recursive: true });
+  symlinkSync("../../dotfiles/echo/config.json", join(f.legacy, "config.json"));
+  expect(f.run(false).code).toBe(0);
+  expect(readFileSync(shared, "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Dotfiles"}');
+  expect(lstatSync(join(f.current, "config.json")).isSymbolicLink()).toBe(false);
+  expect(JSON.parse(readFileSync(join(f.current, "config.json"), "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Dotfiles" });
+  expect(f.run(false).code).toBe(0);
+  expect(readFileSync(shared, "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Dotfiles"}');
+});
+
+test("migration never writes through a copied Echo link target", () => {
   const f = fixture();
   const dotfiles = join(f.home, "dotfiles");
   put(join(dotfiles, "echo-side/config.json"), '{"ECHO_DEFAULT_TITLE":"Echo side"}');
@@ -212,9 +227,8 @@ test("migration writes through the same link target it read and backs up those b
   symlinkSync(join(dotfiles, "ecko-side"), join(f.current, "bridge"));
   const result = f.run(false);
   expect(result.code).toBe(0);
-  const written = realpathSync(join(f.current, "config.json"));
-  expect(written).toBe(realpathSync(join(dotfiles, "echo-side/config.json")));
+  expect(lstatSync(join(f.current, "config.json")).isSymbolicLink()).toBe(false);
+  expect(readFileSync(join(dotfiles, "echo-side/config.json"), "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Echo side"}');
   expect(readFileSync(join(dotfiles, "ecko-side/config.json"), "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Ecko side"}');
-  expect(JSON.parse(readFileSync(written, "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Echo side" });
-  expect(readFileSync(`${written}.bak`, "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Echo side"}');
+  expect(JSON.parse(readFileSync(join(f.current, "config.json"), "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Echo side" });
 });

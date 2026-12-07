@@ -1,11 +1,10 @@
 #!/usr/bin/env bun
-import { accessSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
+import { accessSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ECKO_CONFIG_KEYS, canonicalEckoKey, eckoConfigPath, eckoConfigWritePath, eckoEnvValue, legacyEckoEnvPaths, parseDotenvFile, validateEckoConfig } from "../shared/ecko-env";
 
 const home = process.env.HOME ?? homedir();
-const plannedLinks = new Map<string, string>();
 const legacyDirectories = [join(home, ".config/echo"), join(home, "Library/Application Support/echo")];
 
 class LegacyDestinationError extends Error {}
@@ -17,19 +16,10 @@ function contains(directory: string, path: string): boolean {
   return child === "" || (!isAbsolute(child) && child !== ".." && !child.startsWith(`..${sep}`));
 }
 
-function resolveMigrationPath(path: string, seen = new Set<string>(), planned = true): string {
+function resolveMigrationPath(path: string, seen = new Set<string>()): string {
   const absolute = resolve(path);
   if (seen.has(absolute)) throw new Error(`Symlink cycle at ${absolute}`);
   const next = new Set(seen).add(absolute);
-  if (planned) {
-    for (let ancestor = absolute; ; ancestor = dirname(ancestor)) {
-      const target = plannedLinks.get(ancestor);
-      if (target !== undefined) {
-        return resolveMigrationPath(resolve(dirname(ancestor), target, relative(ancestor, absolute)), next);
-      }
-      if (dirname(ancestor) === ancestor) break;
-    }
-  }
   try {
     return realpathSync(absolute);
   } catch (error) {
@@ -38,25 +28,24 @@ function resolveMigrationPath(path: string, seen = new Set<string>(), planned = 
   }
   try {
     if (lstatSync(absolute).isSymbolicLink()) {
-      return resolveMigrationPath(resolve(dirname(absolute), readlinkSync(absolute)), next, planned);
+      return resolveMigrationPath(resolve(dirname(absolute), readlinkSync(absolute)), next);
     }
   } catch (error) {
     if (!hasCode(error, "ENOENT")) throw error;
   }
   const parent = dirname(absolute);
   if (parent === absolute) throw new Error(`Could not resolve ${path}`);
-  const target = join(resolveMigrationPath(parent, next, planned), basename(absolute));
-  return planned && plannedLinks.has(target) ? resolveMigrationPath(target, next, planned) : target;
+  return join(resolveMigrationPath(parent, next), basename(absolute));
 }
 
 function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-function assertOutsideLegacy(path: string, planned = true): string {
-  const target = resolveMigrationPath(path, new Set(), planned);
+function assertOutsideLegacy(path: string): string {
+  const target = resolveMigrationPath(path);
   for (const directory of legacyDirectories) {
-    const root = resolveMigrationPath(directory, new Set(), false);
+    const root = resolveMigrationPath(directory);
     if (contains(root, target)) {
       throw new LegacyDestinationError(`${path} resolves inside legacy Echo storage (${root}). Choose an Ecko destination outside that directory.`);
     }
@@ -76,23 +65,10 @@ function present(path: string): boolean {
 
 function inspectCopy(source: string, destination: string, destinations: string[]) {
   destinations.push(destination);
-  const entry = lstatSync(source);
-  if (entry.isSymbolicLink()) {
-    plannedLinks.set(resolve(destination), assertOutsideLegacy(source, false));
-  } else if (entry.isDirectory()) {
-    for (const name of readdirSync(source)) inspectCopy(join(source, name), join(destination, name), destinations);
-  }
-}
-
-function pinLinks(staged: string, destination: string) {
-  const entry = lstatSync(staged);
-  if (entry.isSymbolicLink()) {
-    const target = plannedLinks.get(resolve(destination));
-    if (target === undefined) throw new Error(`${destination} has no validated link target`);
-    rmSync(staged);
-    symlinkSync(target, staged);
-  } else if (entry.isDirectory()) {
-    for (const name of readdirSync(staged)) pinLinks(join(staged, name), join(destination, name));
+  if (statSync(source).isDirectory()) {
+    for (const name of readdirSync(source)) {
+      if (existsSync(join(source, name))) inspectCopy(join(source, name), join(destination, name), destinations);
+    }
   }
 }
 
@@ -140,8 +116,7 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
       const stage = stageBeside(dirname(copies[0]!.destination));
       return copies.map((entry, index) => {
         const path = assertOutsideLegacy(join(stage, String(index)));
-        cpSync(entry.source, path, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
-          pinLinks(path, entry.destination);
+        cpSync(entry.source, path, { recursive: true, dereference: true, preserveTimestamps: true, filter: (source) => existsSync(source) });
         return { ...entry, staged: path };
       });
     })();
@@ -188,6 +163,7 @@ function migrate() {
       const destination = join(current, name);
       if (present(destination)) continue;
       const source = join(legacyDirectory, name);
+      if (!existsSync(source)) continue;
       inspectCopy(source, destination, destinations);
       copies.push({ source, destination });
     }
