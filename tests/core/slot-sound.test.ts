@@ -42,20 +42,23 @@ mock.module("node:child_process", () => ({
 const TMP = mkdtempSync(join(tmpdir(), "slot-sound-"));
 const MUTE_PATH = join(TMP, "mute.json");
 const MODE_PATH = join(TMP, "mode.json");
-process.env.ECHO_MUTE_STATE_PATH = MUTE_PATH;
-process.env.ECHO_MODE_STATE_PATH = MODE_PATH;
+const FEEDBACK_PATH = join(TMP, "feedback.json");
+process.env.ECKO_MUTE_STATE_PATH = MUTE_PATH;
+process.env.ECKO_MODE_STATE_PATH = MODE_PATH;
+process.env.ECKO_FEEDBACK_STATE_PATH = FEEDBACK_PATH;
 const RESOLUTION_LOG = join(TMP, "resolution.jsonl");
 const LIFECYCLE_LOG = join(TMP, "audio-lifecycle.jsonl");
 const CAPTURE_STATE = join(TMP, "recording-state.json");
-process.env.ECHO_RESOLUTION_LOG = RESOLUTION_LOG;
-process.env.ECHO_AUDIO_LIFECYCLE_LOG = LIFECYCLE_LOG;
-process.env.ECHO_CAPTURE_STATE_PATH = CAPTURE_STATE;
-process.env.ECHO_AUDIO_CACHE_DIR ??= join(TMP, "audio-cache");
+process.env.ECKO_RESOLUTION_LOG = RESOLUTION_LOG;
+process.env.ECKO_AUDIO_LIFECYCLE_LOG = LIFECYCLE_LOG;
+process.env.ECKO_CAPTURE_STATE_PATH = CAPTURE_STATE;
+process.env.ECKO_AUDIO_CACHE_DIR ??= join(TMP, "audio-cache");
 
 // Dynamic imports on purpose: the daemon reads these env paths at load, so it
 // must load after they are set (static imports are hoisted above them).
 const { writeMuteState } = await import("../../core/mute.ts");
 const { writeOutputMode } = await import("../../core/output-mode.ts");
+const { feedbackSwitch } = await import("../../core/switches.ts");
 const { releaseCaptureReservationById } = await import("../../core/playback-reservation.ts");
 const { server, voicesConfig, drainNotifications } = await import("../../core/server.ts");
 const PORT = server.port;
@@ -70,8 +73,8 @@ beforeEach(() => {
   spawnImpl = stubSpawn as (...args: unknown[]) => unknown;
   spawns = [];
   failingFiles = new Set();
-  for (const path of [MUTE_PATH, MODE_PATH, CAPTURE_STATE, RESOLUTION_LOG, LIFECYCLE_LOG]) if (existsSync(path)) rmSync(path);
-  delete process.env.ECHO_SOUND_DONE;
+  for (const path of [MUTE_PATH, MODE_PATH, FEEDBACK_PATH, CAPTURE_STATE, RESOLUTION_LOG, LIFECYCLE_LOG]) if (existsSync(path)) rmSync(path);
+  delete process.env.ECKO_SOUND_DONE;
   savedEnabled = {};
   for (const name of Object.keys(providers)) {
     savedEnabled[name] = providers[name].enabled;
@@ -154,6 +157,48 @@ describe("dequeue gate", () => {
     expect(played()).toEqual([]);
   });
 
+  test("audio feedback in speech mode plays the slot sound, then speaks", async () => {
+    feedbackSwitch.write(true);
+    await notify({ slot: "done" });
+    expect(played().length).toBe(1);
+    expect(said()).toBe(true);
+    const afplay = spawns.findIndex(([cmd]) => cmd === "/usr/bin/afplay");
+    const say = spawns.findIndex(([cmd]) => cmd === "/usr/bin/say");
+    expect(afplay).toBeLessThan(say);
+  });
+
+  test("audio feedback off (the default) speaks with no sound", async () => {
+    await notify({ slot: "done" });
+    expect(played()).toEqual([]);
+    expect(said()).toBe(true);
+  });
+
+  test("audio feedback plays once, not twice, in sounds mode", async () => {
+    feedbackSwitch.write(true);
+    writeOutputMode("sounds");
+    await notify({ slot: "done" });
+    expect(played().length).toBe(1);
+    expect(said()).toBe(false);
+  });
+
+  test("silent mode: no speech and no sound, provider silent", async () => {
+    writeOutputMode("silent");
+    expect((await notify({ slot: "done" })).status).toBe(202);
+    expect(said()).toBe(false);
+    expect(played()).toEqual([]);
+    const row = lastRow(LIFECYCLE_LOG);
+    expect(row.provider).toBe("silent");
+    expect(row.muted).toBe(true);
+  });
+
+  test("silent mode wins over tts mute: still nothing audible", async () => {
+    writeOutputMode("silent");
+    writeMuteState({ muted: true, muted_until: null, scope: "tts" });
+    await notify({ slot: "request" });
+    expect(said()).toBe(false);
+    expect(played()).toEqual([]);
+  });
+
   test("mic mute leaves sounds mode playing sounds", async () => {
     writeMuteState({ muted: false, muted_until: null, scope: "mic" });
     writeOutputMode("sounds");
@@ -171,7 +216,7 @@ describe("dequeue gate", () => {
 
   test("a configured slot file that is missing falls back to the system sound, not the bundled one", async () => {
     writeOutputMode("sounds");
-    process.env.ECHO_SOUND_DONE = join(TMP, "gone.wav");
+    process.env.ECKO_SOUND_DONE = join(TMP, "gone.wav");
     failingFiles.add(join(TMP, "gone.wav"));
     await notify({ slot: "done" });
     expect(played()).toEqual([join(TMP, "gone.wav"), join(SYSTEM, "Hero.aiff")]);

@@ -1,11 +1,11 @@
 #!/bin/bash
-# echo status - one view of the daemon, its output, and every registered harness.
+# ecko status - one view of the daemon, its output, and every registered harness.
 # Reads GET /health (loopback, not rate-limited) and the host registration files.
 # Never changes anything. Degrades to "not running" when the daemon is down.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=scripts/echo-port.sh
-. "$SCRIPT_DIR/echo-port.sh"
+# shellcheck source=scripts/ecko-port.sh
+. "$SCRIPT_DIR/ecko-port.sh"
 
 use_color=false
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then use_color=true; fi
@@ -28,11 +28,11 @@ row() {
 }
 
 # --- daemon ---------------------------------------------------------------
-SERVICE_NAME="com.echo"
-SOURCE_HOME="${ECHO_SOURCE_HOME:-$HOME/Library/Application Support/echo/source}"
+SERVICE_NAME="com.ecko"
+SOURCE_HOME="$(ecko_env_value ECKO_SOURCE_HOME "$HOME/Library/Application Support/ecko/source")"
 
 loaded="not loaded"
-if launchctl list 2>/dev/null | grep "$SERVICE_NAME" >/dev/null; then
+if launchctl list 2>/dev/null | grep -E "[[:space:]]${SERVICE_NAME//./\\.}$" >/dev/null 2>&1; then
   loaded="loaded"
 fi
 
@@ -43,7 +43,7 @@ else
   health=""
   daemon_state="$(bad "not running")"
 fi
-row "Daemon" "$daemon_state on :${ECHO_PORT}  $(dim "$loaded")"
+row "Daemon" "$daemon_state on :${ECKO_PORT}  $(dim "$loaded")"
 
 for legacy in com.pai.voice-server com.atlas.voicesystem; do
   if launchctl list 2>/dev/null | grep "$legacy" >/dev/null; then
@@ -55,7 +55,7 @@ if [ -z "$health" ]; then
   echo
   dim "  The daemon is not answering, so there is no output state to show."
   echo
-  dim "  Install/re-stage:  echo install --adapter none     Diagnose:  echo doctor"
+  dim "  Install/re-stage:  ecko install --adapter none     Diagnose:  ecko doctor"
   echo
 fi
 
@@ -75,6 +75,7 @@ console.log([
   g("config", "valid"),
   (h.config?.ignored_keys ?? []).join(","),
   (h.config?.retired_keys ?? []).join(","),
+  h.visual && h.visual.route ? [h.visual.route, h.visual.outcome ?? "", h.visual.at ?? ""].join(" ") : "",
   ...Object.entries(h.providers ?? {}).map(([name, info]) =>
     name + "\t" + (info.enabled ? (info.healthy ? "ok" : "unhealthy") : "off")),
 ].join("\n"));
@@ -92,6 +93,7 @@ status_v="$(val 1)"; provider="$(val 2)"; mode_v="$(val 3)"
 muted="$(val 4)"; scope="$(val 5)"; muted_until="$(val 6)"
 queue="$(val 7)"; capture="$(val 8)"
 config_valid="$(val 9)"; ignored="$(val 10)"; retired="$(val 11)"
+visual="$(val 12)"
 
 # --- output ---------------------------------------------------------------
 echo
@@ -109,6 +111,7 @@ row "Provider" "${provider:-$unknown}"
 if [ -n "$queue" ]; then row "Queue" "$queue waiting";
 else row "Queue" "$unknown"; fi
 row "Capture" "${capture:-$unknown}"
+row "Last banner" "${visual:-$unknown}"
 
 # --- providers ------------------------------------------------------------
 echo
@@ -123,7 +126,7 @@ else
       unhealthy) row "$name" "$(bad "$state")" ;;
       *) row "$name" "$(dim "$state")" ;;
     esac
-  done < <(printf '%s\n' "$fields" | tail -n +12)
+  done < <(printf '%s\n' "$fields" | tail -n +13)
 fi
 
 # --- harnesses ------------------------------------------------------------
@@ -136,23 +139,46 @@ harness() {
   else row "$1" "$(dim "not registered")"; fi
 }
 
-claude_settings="${PAI_SETTINGS_PATH:-$HOME/.claude/settings.json}"
-pi_settings="${PI_SETTINGS_PATH:-$HOME/.pi/agent/settings.json}"
-omp_ext="${OMP_EXTENSIONS_DIR:-$HOME/.omp/agent/extensions}"
-jcode_config="${JCODE_CONFIG_PATH:-${JCODE_HOME:-$HOME/.jcode}/config.toml}"
-grok_hooks="${ECHO_GROK_HOOKS_DIR:-${GROK_HOME:-$HOME/.grok}/hooks}"
-opencode_plugins="${ECHO_OPENCODE_PLUGINS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins}"
-empryo_hooks="${ECHO_EMPRYO_HOOKS_FILE:-$HOME/.empryo/hooks.json}"
-if [ -n "${ECHO_CODEX_HOOKS_FILE:-}" ]; then
-  codex_hooks="$ECHO_CODEX_HOOKS_FILE"
-elif [ -f "$PWD/.codex/hooks.json" ]; then
-  codex_hooks="$PWD/.codex/hooks.json"
-else
-  codex_hooks="${CODEX_HOME:-$HOME/.codex}/hooks.json"
+claude_settings="$(ecko_path_value PAI_SETTINGS_PATH "$HOME/.claude/settings.json")"
+pi_settings="$(ecko_path_value PI_SETTINGS_PATH "$HOME/.pi/agent/settings.json")"
+omp_ext="$(ecko_path_value OMP_EXTENSIONS_DIR "$HOME/.omp/agent/extensions")"
+jcode_config="$(ecko_path_value JCODE_CONFIG_PATH "$(ecko_path_value JCODE_HOME "$HOME/.jcode")/config.toml")"
+grok_hooks="$(ecko_path_value ECKO_GROK_HOOKS_DIR "$(ecko_path_value GROK_HOME "$HOME/.grok")/hooks")"
+opencode_plugins="$(ecko_path_value ECKO_OPENCODE_PLUGINS_DIR "$(ecko_path_value XDG_CONFIG_HOME "$HOME/.config")/opencode/plugins")"
+empryo_hooks="$(ecko_path_value ECKO_EMPRYO_HOOKS_FILE "$HOME/.empryo/hooks.json")"
+codex_hooks="$(ecko_path_value ECKO_CODEX_HOOKS_FILE)"
+if [ -z "$codex_hooks" ]; then
+  if [ -f "$PWD/.codex/hooks.json" ]; then
+    codex_hooks="$PWD/.codex/hooks.json"
+  else
+    codex_hooks="$(ecko_path_value CODEX_HOME "$HOME/.codex")/hooks.json"
+  fi
 fi
-mcp_config="${ECHO_MCP_CONFIG_PATH:-$HOME/.claude.json}"
+mcp_config="$(ecko_path_value ECKO_MCP_CONFIG_PATH "$HOME/.claude.json")"
+opencode_dir="$(ecko_path_value XDG_CONFIG_HOME "$HOME/.config")/opencode"
+
+opencode_registered() {
+  local config entry commands
+  commands="$(ecko_path_value ECKO_OPENCODE_COMMANDS_DIR "$opencode_dir/commands")"
+  for entry in "$opencode_plugins"/ec[kh]o-voice.ts "$commands"/ec[kh]o-mute.md "$commands"/ec[kh]o-mode.md; do
+    [ -L "$entry" ] && return 0
+  done
+  for config in "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/config.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/opencode.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/opencode.jsonc")"; do
+    [ -f "$config" ] && grep -qE 'adapters/opencode/plugin\.ts"' "$config" && return 0
+  done
+  return 1
+}
 
 reg() { [ -f "$1" ] && grep -qE "$2" "$1"; }
+
+grok_registered() {
+  local hook
+  for hook in "$grok_hooks/ecko-voice.json" "$grok_hooks/echo-voice.json"; do
+    if [ -L "$hook" ] && [ ! -e "$hook" ]; then return 0; fi
+    reg "$hook" 'adapters/grok/hook\.ts' && return 0
+  done
+  return 1
+}
 
 jcode_registered=0
 if [ -f "$jcode_config" ]; then
@@ -170,11 +196,11 @@ fi
 
 harness "Claude"  "$(reg "$claude_settings" '"[^"]*/adapters/claudecode/hooks/[^/"]+\.hook\.ts"' && echo 1 || echo 0)" "$claude_settings"
 harness "Pi"      "$(reg "$pi_settings" '"([^":]*/)?adapters/pi/?"' && echo 1 || echo 0)" "$pi_settings"
-harness "omp"     "$([ -L "$omp_ext/echo-voice" ] && echo 1 || echo 0)" "$omp_ext"
+harness "omp"     "$(if [ -L "$omp_ext/ecko-voice" ] || [ -L "$omp_ext/echo-voice" ]; then echo 1; else echo 0; fi)" "$omp_ext"
 harness "Jcode"   "$jcode_registered" "$jcode_config"
-harness "Grok"    "$(reg "$grok_hooks/echo-voice.json" 'adapters/grok/hook\.ts' && echo 1 || echo 0)" "$grok_hooks"
+harness "Grok"    "$(grok_registered && echo 1 || echo 0)" "$grok_hooks"
 harness "Codex"   "$(reg "$codex_hooks" 'adapters/codex/hook\.ts' && echo 1 || echo 0)" "$codex_hooks"
-harness "OpenCode" "$([ -L "$opencode_plugins/echo-voice.ts" ] && echo 1 || echo 0)" "$opencode_plugins"
+harness "OpenCode" "$(opencode_registered && echo 1 || echo 0)" "$opencode_plugins"
 harness "Empryo"  "$(reg "$empryo_hooks" 'adapters/empryo/hook\.ts' && echo 1 || echo 0)" "$empryo_hooks"
 harness "MCP"     "$(reg "$mcp_config" '"[^"]*/adapters/mcp/server\.ts"' && echo 1 || echo 0)" "$mcp_config"
 

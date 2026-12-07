@@ -11,8 +11,8 @@ import { join } from "node:path";
 
 const TMP = mkdtempSync(join(tmpdir(), "mute-sh-"));
 const MUTE_PATH = join(TMP, "mute.json");
-process.env.ECHO_MUTE_STATE_PATH = MUTE_PATH;
-process.env.ECHO_AUDIO_CACHE_DIR ??= join(TMP, "audio-cache");
+process.env.ECKO_MUTE_STATE_PATH = MUTE_PATH;
+process.env.ECKO_AUDIO_CACHE_DIR ??= join(TMP, "audio-cache");
 
 const { readMuteState, writeMuteState } = await import("../../core/mute.ts");
 const { server } = await import("../../core/server.ts");
@@ -85,6 +85,18 @@ describe("issue #83 - scripts/mute.sh", () => {
     expect(readMuteState(MUTE_PATH).muted).toBe(true);
   });
 
+  test("status names the standing mute a snooze returns to", async () => {
+    const until = new Date(Date.now() + 30 * 60_000).toISOString();
+    for (const [resume, words] of [["mic", "microphone"], ["tts", "speaker"], ["all", "speaker, microphone"]] as const) {
+      writeMuteState({ muted: true, muted_until: until, scope: "all", resume }, MUTE_PATH);
+      const result = await runMute(["status"]);
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain(`Then: back to ${words} mute`);
+    }
+    writeMuteState({ muted: true, muted_until: until, scope: "all" }, MUTE_PATH);
+    expect((await runMute(["status"])).stdout).not.toContain("Then:");
+  });
+
   test("status → prints Mute: ON|OFF with the active targets", async () => {
     writeMuteState({ muted: true, muted_until: null, scope: "all" });
     const result = await runMute(["status"]);
@@ -122,8 +134,8 @@ describe("issue #83 - scripts/mute.sh", () => {
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("not reachable");
     expect(result.stderr).toContain(":1");
-    expect(result.stderr).toMatch(/cli\/echo doctor|echo doctor/);
-    expect(result.stderr).toMatch(/start\.sh|echo install/);
+    expect(result.stderr).toMatch(/cli\/ecko doctor|ecko doctor/);
+    expect(result.stderr).toMatch(/start\.sh|ecko install/);
     expect(result.stderr).toMatch(/config\.json/);
   });
 });
@@ -177,7 +189,7 @@ describe("FM-601 - scripts/mute.sh daemon HTTP errors", () => {
       expect(result.exitCode).not.toBe(0);
       expect(result.stderr).toContain("HTTP 400");
       expect(result.stderr).toContain("Invalid body");
-      expect(result.stderr).toMatch(/cli\/echo update|echo update|staged payload/);
+      expect(result.stderr).toMatch(/cli\/ecko update|ecko update|staged payload/);
       expect(result.stderr).not.toContain("not reachable");
     } finally {
       stub.stop(true);

@@ -2,13 +2,28 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpath
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyLegacySymlinkPrune, legacyLinkLog, planLegacySymlinkPrune } from "@ecko/shared/owned-symlink.ts";
+import { removeRegistrations } from "@ecko/shared/extension.ts";
+import { eckoEnvValue } from "@ecko/shared/ecko-env.ts";
+if (process.argv.includes("--remove")) {
+  const directory = eckoEnvValue(process.env, "ECKO_CLAUDE_COMMANDS_DIR")?.trim() || join(homedir(), ".claude/commands");
+  const names = ["ecko-voice.md", "ecko-mute.md", "ecko-mode.md"];
+  removeRegistrations({
+    check: process.argv.includes("--check"),
+    links: names.flatMap((name) => [name, name.replace(/^ecko-/, "echo-")]).map((name) => {
+      const destination = join(directory, name);
+      return planLegacySymlinkPrune(destination, (target) => name.startsWith("echo-")
+        ? resolve(directory, target).endsWith(join("adapters", "claudecode", "commands", name))
+        : isEckoOwnedLink(destination, target, name, resolveLink(destination, target)));
+    }),
+  });
+}
+
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
 const SOURCE_DIR = join(ADAPTER_DIR, "commands");
-const COMMANDS_DIR = process.env.ECHO_CLAUDE_COMMANDS_DIR?.trim() || join(homedir(), ".claude/commands");
-const ADAPTER_PACKAGE = "@echo/claudecode-adapter";
-
+const COMMANDS_DIR = eckoEnvValue(process.env, "ECKO_CLAUDE_COMMANDS_DIR")?.trim() || join(homedir(), ".claude/commands");
 type Operation = {
   destination: string;
   filename: string;
@@ -32,17 +47,18 @@ function resolveLink(destination: string, target: string): string | null {
   }
 }
 
-function hasEchoCommandSpelling(destination: string, target: string, filename: string): boolean {
+function hasEckoCommandSpelling(destination: string, target: string, filename: string): boolean {
   const absolute = resolve(dirname(destination), target);
   return absolute.endsWith(join("adapters", "claudecode", "commands", filename));
 }
 
-function isEchoOwnedLink(destination: string, target: string, filename: string, real: string | null): boolean {
-  if (!hasEchoCommandSpelling(destination, target, filename)) return false;
+function isEckoOwnedLink(destination: string, target: string, filename: string, real: string | null): boolean {
+    if (real !== null && real === realpathSync(join(dirname(fileURLToPath(import.meta.url)), "commands", filename))) return true;
+  if (!hasEckoCommandSpelling(destination, target, filename)) return false;
   if (real === null) return true;
   try {
     const pkg = JSON.parse(readFileSync(join(dirname(dirname(real)), "package.json"), "utf8")) as { name?: unknown };
-    return pkg.name === ADAPTER_PACKAGE;
+    return typeof pkg.name === "string" && ["@ecko/claudecode-adapter", "@echo/claudecode-adapter"].includes(pkg.name);
   } catch {
     return false;
   }
@@ -66,24 +82,32 @@ const operations: Operation[] = sourceNames.map((filename) => {
 
   if (stat === null) return { destination, filename, source, kind: "create" };
   if (!stat.isSymbolicLink()) {
-    fatal(`${destination} exists but is not an Echo-owned symlink. Echo will not overwrite it.`);
+    fatal(`${destination} exists but is not an Ecko-owned symlink. Ecko will not overwrite it.`);
   }
 
   const target = readlinkSync(destination);
   const real = resolveLink(destination, target);
   if (real === source) return { destination, filename, source, target, kind: "current" };
-  if (!isEchoOwnedLink(destination, target, filename, real)) {
-    fatal(`${destination} points to ${target}, which is not an Echo command. Echo will not overwrite it.`);
+  if (!isEckoOwnedLink(destination, target, filename, real)) {
+    fatal(`${destination} points to ${target}, which is not an Ecko command. Ecko will not overwrite it.`);
   }
   return { destination, filename, source, target, kind: "replace" };
 });
 
-const changed = operations.some((operation) => operation.kind !== "current");
+const legacyLinks = sourceNames
+  .map((filename) => filename.replace(/^ecko-/, "echo-"))
+  .filter((legacy) => legacy !== legacy.replace(/^echo-/, "ecko-"))
+  .map((legacy) => planLegacySymlinkPrune(join(COMMANDS_DIR, legacy), (target) =>
+    resolve(COMMANDS_DIR, target).endsWith(join("adapters", "claudecode", "commands", legacy))))
+  .filter((plan) => plan !== null);
+
+const changed = operations.some((operation) => operation.kind !== "current") || legacyLinks.length > 0;
 const log = operations.map((operation) => {
   if (operation.kind === "current") return `= ${operation.filename} already current -> ${operation.source}`;
   if (operation.kind === "replace") return `~ ${operation.filename} ${operation.target} -> ${operation.source}`;
   return `+ ${operation.filename} -> ${operation.source}`;
 });
+for (const plan of legacyLinks) log.push(legacyLinkLog(plan));
 
 if (CHECK_ONLY) {
   log.push(changed ? "preflight passed - Claude Code commands would be updated" : "preflight passed - Claude Code commands already current");
@@ -92,6 +116,7 @@ if (CHECK_ONLY) {
 }
 
 if (changed) {
+  for (const plan of legacyLinks) applyLegacySymlinkPrune(plan);
   mkdirSync(COMMANDS_DIR, { recursive: true });
   for (const operation of operations) {
     if (operation.kind === "current") continue;

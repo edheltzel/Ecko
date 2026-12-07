@@ -1,4 +1,4 @@
-// Host-neutral notify client for Echo host adapters (Pi, omp, …). Adapters may
+// Host-neutral notify client for Ecko host adapters (Pi, omp, …). Adapters may
 // import shared/, never core/. The `source` field is a free-form host tag the
 // daemon records for context ("pi", "omp", "claudecode").
 
@@ -7,12 +7,14 @@ import {
   withDetectedSpeakMode,
   type SpeakMode,
 } from "./speak-mode.ts";
+import type { FocusHint } from "./focus-hint.ts";
 import {
   tryNativeVisual,
   type NativeVisualResult,
   type TerminalNotificationContext,
 } from "./terminal-notify.ts";
-import { isAutomationSession } from "./echo-env.ts";
+import { isAutomationSession } from "./ecko-env.ts";
+import { focusHintFromEnv } from "./focus-hint.ts";
 
 export const DEFAULT_NOTIFY_TIMEOUT_MS = 10_000;
 
@@ -33,6 +35,7 @@ export interface NotifyPayload {
   session_id?: string;
   source: string;
   visual_delivery?: "native";
+  focus?: FocusHint;
   voice_settings?: Record<string, unknown>;
   volume?: number;
   /** Notify density. Omitted at the daemon keeps today's rate; adapters fill one. */
@@ -116,7 +119,7 @@ async function postNotification(
     return skippedNotification();
   }
   let nativeResult: NativeVisualResult | undefined;
-  const title = typeof payload.title === "string" ? payload.title : "Echo Notification";
+  const title = typeof payload.title === "string" ? payload.title : "Ecko Notification";
   try {
     nativeResult = await tryNativeVisual(
       { title, body: payload.message },
@@ -127,7 +130,9 @@ async function postNotification(
     // failure must never prevent the daemon from receiving the notification.
   }
 
-  const shaped = withDetectedSpeakMode(payload);
+  const shaped = withDetectedSpeakMode({ ...payload, focus: payload.focus ?? focusHintFromEnv(config.visualContext?.env ?? process.env) });
+  // "shown" is Herdr's confirmed reply, or an opted-in terminal write
+  // (ECKO_TERMINAL_NOTIFICATIONS). Either replaces the daemon banner.
   const requestPayload = nativeResult?.status === "shown"
     ? { ...shaped, visual_delivery: "native" as const }
     : shaped;

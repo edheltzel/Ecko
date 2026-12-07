@@ -1,14 +1,19 @@
 #!/usr/bin/env bun
-// Idempotently re-applies echo's Claude Code settings.json hook registrations.
+// Idempotently re-applies ecko's Claude Code settings.json hook registrations.
 // Safe to run repeatedly. Backs up settings.json before mutating.
 
 import { chmodSync, copyFileSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations } from "@ecko/shared/extension.ts";
+import { registrationCommandPath } from "@ecko/shared/registration-removal.ts";
+const ADAPTER_HOOK_RE = /\/adapters\/claudecode\/hooks\/[^/]+\.hook\.ts$/;
+removeAdapterRegistrations(ADAPTER_HOOK_RE);
+
 
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
-const SETTINGS_PATH = process.env.PAI_SETTINGS_PATH || join(homedir(), ".claude/settings.json");
+const SETTINGS_PATH = process.env.PAI_SETTINGS_PATH?.trim() || join(homedir(), ".claude/settings.json");
 const REPO_HOOKS_DIR = join(ADAPTER_DIR, "hooks");
 
 const VOICE_GATE_CMD = join(REPO_HOOKS_DIR, "VoiceGate.hook.ts");
@@ -51,17 +56,17 @@ const log: string[] = [];
 // canonical hook spelled through a symlinked repo path is normalized in place rather than
 // pruned and re-added. The unmanaged ~/.claude/hooks/VoiceCompletion.hook.ts doesn't match
 // this pattern; step 3 replaces it in place instead.
-const ADAPTER_HOOK_RE = /\/adapters\/claudecode\/hooks\/[^/]+\.hook\.ts$/;
 const REAL_HOOKS_DIR = realpathSync(REPO_HOOKS_DIR);
 for (const [event, entries] of Object.entries(settings.hooks)) {
   if (!Array.isArray(entries)) continue;
   for (const entry of entries) {
     if (!Array.isArray(entry.hooks)) continue;
     for (const hook of [...entry.hooks]) {
-      if (!ADAPTER_HOOK_RE.test(hook.command)) continue;
+      const path = registrationCommandPath(hook.command);
+      if (path === null || !ADAPTER_HOOK_RE.test(path)) continue;
       let real: string | null = null;
       try {
-        real = realpathSync(hook.command);
+        real = realpathSync(path);
       } catch {
         real = null; // dead path
       }
@@ -233,3 +238,18 @@ if (mode !== 0o600) {
 }
 
 console.log(log.join("\n"));
+
+
+function removeAdapterRegistrations(ADAPTER_HOOK_RE: RegExp) {
+if (process.argv.includes("--remove")) {
+  removeRegistrations({
+    check: process.argv.includes("--check"),
+    files: [{ path: process.env.PAI_SETTINGS_PATH?.trim() || join(homedir(), ".claude/settings.json"), update: jsonRegistrationRemoval((doc) => {
+      pruneHookCommands(doc, (command) => {
+        const path = registrationCommandPath(command);
+        return path !== null && (ADAPTER_HOOK_RE.test(path) || path === join(homedir(), ".claude/hooks/VoiceCompletion.hook.ts"));
+      });
+    }) }],
+  });
+}
+}

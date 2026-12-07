@@ -1,6 +1,6 @@
 # Security Model
 
-Echo is a **local-only** TTS notification daemon. It is not a public service:
+Ecko is a **local-only** TTS notification daemon. It is not a public service:
 its threat model is "a process on this machine POSTs text to be spoken" plus, for the
 optional voice ask, "a process on this machine asks the human a question and reads the
 answer." This doc describes the trust boundary, egress posture, and secret handling. For the
@@ -9,8 +9,8 @@ request flow see [`ARCHITECTURE.md`](ARCHITECTURE.md); for egress detail see
 
 ## Trust boundary
 
-- **Localhost only.** The daemon binds `localhost:3246` (`PORT`, default 3246). It is meant
-  to be reachable only by other processes on the same machine; do not expose it to a network.
+- **Localhost only.** The daemon binds `127.0.0.1:3246` (`PORT`, default 3246), so other
+  machines on the network cannot reach it. Only processes on the same machine can.
 - **CORS restricted to localhost.** `Access-Control-Allow-Origin` is hard-set to
   `http://localhost` (`core/server.ts`); `OPTIONS` returns `204`. Browsers on other origins
   cannot read responses.
@@ -29,6 +29,25 @@ request flow see [`ARCHITECTURE.md`](ARCHITECTURE.md); for egress detail see
   (fail-closed); the daemon only learns about a successful native delivery after the fact,
   via the exact `visual_delivery: "native"` marker (see [`docs/http-api.md`](docs/http-api.md)).
 
+- **Native app banners use a guarded visual subscription.** `/events?visual=1` and
+  `POST /visual/:id` require a loopback peer and local `Host`. Any supplied `Origin` must
+  match the daemon's dashboard origin (`http://localhost:<port>` or
+  `http://127.0.0.1:<port>`). If any `Sec-Fetch-Site`, `Sec-Fetch-Mode`, or `Sec-Fetch-Dest`
+  header is present, `Sec-Fetch-Site` must be `same-origin`; cross-origin browser requests
+  are rejected even when `no-cors` omits `Origin`. Native URLSession and curl callers
+  without these headers still work. Only the newest opted-in stream receives notification
+  text and its random UUID; displacement closes the previous stream so the app can retry.
+  Ordinary dashboard streams stay open and never receive notification text. The ack endpoint
+  also uses the same-origin write guard. No ack after two seconds, denial, failure, or
+  disconnect falls back to AppleScript. These browser guards are not local-process authentication.
+- **Click hints are data, not commands.** A local `/notify` caller may supply an app bundle id,
+  Herdr socket/pane, or tmux pane. Core validates the shape; the app validates again before
+  a click. Bundle ids must be reverse-DNS and resolve to installed apps. Herdr sockets must
+  resolve below the app's configured Herdr sessions directory and be sockets; pane ids are
+  grammar-checked. Fixed argv select tmux panes, and Herdr receives a fixed `pane.focus`
+  JSON request. No payload text is executed through a shell. Actions run only on a click.
+  This still lets any local caller suggest a focus target; it is not authentication.
+
 There is **no authentication** on `/notify` - any local process may request speech - and
 the same applies to `/mute` (#83): any local process may flip the global mute. `GET /voices`
 is likewise unauthenticated: any local process can read the configured persona keys and the
@@ -40,17 +59,17 @@ reading the *response*, not sending the request. That reach is an accepted risk 
 single-user local daemon (impact is audio-only; notifications are still processed and
 logged), not an oversight; do not add network exposure without revisiting it.
 
-## Voice ask (`echo-converse`)
+## Voice ask (`ecko-converse`)
 
 The optional voice-ask capability adds a microphone to the picture, so it gets its own
 boundary notes. Mechanism and process topology: [`docs/converse.md`](docs/converse.md).
 
 - **A second unauthenticated localhost surface.** The coordinator binds `127.0.0.1:32468`
-  (`ECHO_CONVERSE_PORT`) and, like `/notify`, authenticates nobody: any local process can book a
+  (`ECKO_CONVERSE_PORT`) and, like `/notify`, authenticates nobody: any local process can book a
   turn and cause a question to be spoken. The coordinator never records; the shipped host tools
   require their own live-session consent before calling it. This is still an accepted
   single-user local surface, one rung higher, so do not expose it to a network.
-- **Host-session consent is separate from TCC.** `echo_ask` fails closed before capture unless
+- **Host-session consent is separate from TCC.** `ecko_ask` fails closed before capture unless
   its live Pi, omp or MCP session granted once through a human-facing prompt. Grants and denials
   exist only in adapter memory and expire at the host boundary each adapter can enforce. MCP has
   no conversation lifecycle, so Claude Code's enforceable boundary is the stdio MCP process,
@@ -59,7 +78,7 @@ boundary notes. Mechanism and process topology: [`docs/converse.md`](docs/conver
   the unauthenticated coordinator and implement their own recorder.
 - **macOS TCC remains the OS gate.** The measured direct-terminal topology attributes capture to
   the terminal application, and the caller-side code normally spawns capture from the host
-  adapter process rather than Echo's coordinator. Source-level checks keep capture code out of
+  adapter process rather than Ecko's coordinator. Source-level checks keep capture code out of
   the coordinator; they do not enforce runtime ancestry. Pi and omp use the measured shape, while
   Claude Code's stdio MCP ancestry remains unverified and is recorded on each turn rather than
   guaranteed. No TCC grant means no audio, and there is deliberately no LaunchAgent for capture.
@@ -93,7 +112,7 @@ boundary notes. Mechanism and process topology: [`docs/converse.md`](docs/conver
   runtime (`resolveEnvVar`, falling back to a bare `ELEVENLABS_API_KEY`). The key is
   read once in the provider constructor - `/health` reports only `apiKeyConfigured: true|false`,
   never the key itself.
-- **Config resolves from user-owned paths** - `~/.config/echo/config.json` wins,
+- **Config resolves from user-owned paths** - `~/.config/ecko/config.json` wins,
   followed for one release by deprecated process and legacy dotenv fallbacks.
   Resolution is read-only and never writes values into `process.env`, so a secret
   in either file is not hydrated into the environment that same-process modules
@@ -105,11 +124,11 @@ boundary notes. Mechanism and process topology: [`docs/converse.md`](docs/conver
 
 Process state must live under user-owned cache/log/config paths, never `/tmp`:
 
-- **Audio temp files:** `AUDIO_CACHE_DIR` (default `~/Library/Caches/echo/audio`
+- **Audio temp files:** `AUDIO_CACHE_DIR` (default `~/Library/Caches/ecko/audio`
   on macOS, else `$XDG_CACHE_HOME`/`~/.cache`), created with `mkdirSync(..., { mode: 0o700 })`
   and per-render `mkdtempSync` subdirectories.
-- **Logs:** `~/Library/Logs/echo.log` (human) and the separate
-  `~/Library/Logs/echo/voice-resolution.jsonl` (drop-off log), or `$XDG_STATE_HOME`/
+- **Logs:** `~/Library/Logs/ecko.log` (human) and the separate
+  `~/Library/Logs/ecko/voice-resolution.jsonl` (drop-off log), or `$XDG_STATE_HOME`/
   `~/.local/state` off macOS.
 
 This is an invariant (see [`AGENTS.md`](AGENTS.md)): **do not write process state to `/tmp`.**

@@ -37,8 +37,8 @@ mock.module("node:child_process", () => ({
 
 const TMP = mkdtempSync(join(tmpdir(), "mute-ep-"));
 const MUTE_PATH = join(TMP, "mute.json");
-process.env.ECHO_MUTE_STATE_PATH = MUTE_PATH;
-process.env.ECHO_AUDIO_CACHE_DIR ??= join(TMP, "audio-cache");
+process.env.ECKO_MUTE_STATE_PATH = MUTE_PATH;
+process.env.ECKO_AUDIO_CACHE_DIR ??= join(TMP, "audio-cache");
 
 const { readMuteState, writeMuteState } = await import("../../core/mute.ts");
 const { server } = await import("../../core/server.ts");
@@ -157,14 +157,27 @@ describe("issue #83 - /mute reliability under load and failure", () => {
     expect(res.status).toBe(200);
   });
 
+  test("a loopback burst of control writes never locks the operator out of unmuting", async () => {
+  const headers = { "Content-Type": "application/json", "x-forwarded-for": "mute-burst-test" };
+  for (let i = 0; i < 12; i++) {
+    await fetch(`http://localhost:${PORT}/mute`, { method: "POST", headers, body: "" });
+  }
+  const res = await fetch(`http://localhost:${PORT}/mute`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ muted: false }),
+  });
+  expect(res.status).toBe(200);
+  });
+
   test("state-write failure → 500 with error shape (incl. request_id)", async () => {
     // Point the state path UNDER a regular file so mkdirSync throws ENOTDIR -
     // a non-validation failure that must map to 500, not 400.
     const blocker = join(TMP, "not-a-dir");
     const { writeFileSync } = await import("node:fs");
     writeFileSync(blocker, "file");
-    const saved = process.env.ECHO_MUTE_STATE_PATH;
-    process.env.ECHO_MUTE_STATE_PATH = join(blocker, "mute.json");
+    const saved = process.env.ECKO_MUTE_STATE_PATH;
+    process.env.ECKO_MUTE_STATE_PATH = join(blocker, "mute.json");
     try {
       const res = await postMute(JSON.stringify({ muted: true }));
       expect(res.status).toBe(500);
@@ -172,7 +185,7 @@ describe("issue #83 - /mute reliability under load and failure", () => {
       expect(err.status).toBe("error");
       expect(typeof err.request_id).toBe("string");
     } finally {
-      process.env.ECHO_MUTE_STATE_PATH = saved;
+      process.env.ECKO_MUTE_STATE_PATH = saved;
     }
   });
 
@@ -374,9 +387,9 @@ describe("ATL-ECHO-SNOOZE-DASH-01 - same-origin write guard + dashboard", () => 
     expect(page.status).toBe(200);
     expect(page.headers.get("content-type")).toContain("text/html");
     const html = await page.text();
-    expect(html).toContain("Date and time");
-    expect(html).toContain("Duration");
-    expect(html).toContain("Wake now");
+    expect(html).toContain("Until a time");
+    expect(html).toContain("For how long");
+    expect(html).toContain("Resume now");
     const cfg = await fetch(`http://localhost:${PORT}/dashboard/config`);
     expect(cfg.status).toBe(200);
     expect(await cfg.json()).toHaveProperty("present");

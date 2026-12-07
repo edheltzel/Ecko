@@ -12,17 +12,17 @@
 // Scopes (role-scoped keys, no migration):
 //   tts - speech only: a line with a sound slot plays its notification sound
 //         instead (core/server.ts). Notifications still accepted and logged.
-//   mic - capture / converse / echo_ask booking paths only. TTS may speak.
+//   mic - capture / converse / ecko_ask booking paths only. TTS may speak.
 //   all - both (the historical mute). Missing scope on a muted file is `all`.
 //
 // `muted` stays the speech flag: true when scope is tts or all. Mic-only
 // stores muted=false with scope=mic so existing /health.mute.muted readers
 // still mean "speech is off".
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { resolveEchoEnv } from "./env";
+import { resolveEckoEnv } from "./env";
 
 export const MUTE_SCOPES = ["tts", "mic", "all"] as const;
 export type MuteScope = (typeof MUTE_SCOPES)[number];
@@ -31,6 +31,10 @@ export interface MuteState {
   muted: boolean;
   muted_until: string | null; // ISO timestamp; null = indefinite
   scope: MuteScope;
+  // The indefinite mute a timed mute replaced. When the deadline passes the
+  // state returns to it instead of unmuted, so a snooze does not silently
+  // lift a standing microphone or speaker mute.
+  resume?: MuteScope;
 }
 
 const UNMUTED: MuteState = { muted: false, muted_until: null, scope: "all" };
@@ -54,18 +58,33 @@ export function isMicMuted(state: MuteState = readMuteState()): boolean {
 
 // User-owned state path, mirroring the AUDIO_CACHE_DIR precedent (never /tmp).
 // Resolved at call time (not frozen at module load) so tests and operators can
-// repoint ECHO_MUTE_STATE_PATH without a daemon restart ordering concern.
+// repoint ECKO_MUTE_STATE_PATH without a daemon restart ordering concern.
 export function resolveMuteStatePath(): string {
-  return resolveEchoEnv("ECHO_MUTE_STATE_PATH") ?? (
+  return resolveEckoEnv("ECKO_MUTE_STATE_PATH") ?? (
     process.platform === 'darwin'
-      ? join(homedir(), 'Library', 'Application Support', 'echo', 'mute.json')
-      : join(resolveEchoEnv("XDG_STATE_HOME") || join(homedir(), '.local', 'state'), 'echo', 'mute.json')
+      ? join(homedir(), 'Library', 'Application Support', 'ecko', 'mute.json')
+      : join(resolveEckoEnv("XDG_STATE_HOME") || join(homedir(), '.local', 'state'), 'ecko', 'mute.json')
   );
 }
 
-function activeMute(muted_until: string | null, scope: MuteScope): MuteState {
-  if (scope === "mic") return { muted: false, muted_until, scope: "mic" };
-  return { muted: true, muted_until, scope };
+function activeMute(muted_until: string | null, scope: MuteScope, resume: MuteScope | null = null): MuteState {
+  const state: MuteState = scope === "mic"
+    ? { muted: false, muted_until, scope: "mic" }
+    : { muted: true, muted_until, scope };
+  if (muted_until && resume) state.resume = resume;
+  return state;
+}
+
+function timedMute(muted_until: string, scope: MuteScope, resume: MuteScope | null): MuteState {
+  const activeScope = resume && resume !== scope ? "all" : scope;
+  return activeMute(muted_until, activeScope, resume);
+}
+
+function resumeScopeFor(path: string | undefined): MuteScope | null {
+  const current = readMuteState(path);
+  if (current.muted_until !== null) return current.resume ?? null;
+  if (current.scope === "mic" || current.muted) return current.scope;
+  return null;
 }
 
 export function readMuteState(path: string = resolveMuteStatePath()): MuteState {
@@ -110,14 +129,16 @@ export function readMuteState(path: string = resolveMuteStatePath()): MuteState 
       return { ...UNMUTED };
     }
     if (deadline <= Date.now()) {
-      // Lazy expiry: the timed mute has elapsed. Clean up opportunistically;
-      // a failed cleanup is harmless (next read expires it again).
-      try { writeMuteState({ ...UNMUTED }, path); } catch {}
-      return { ...UNMUTED };
+      // Lazy expiry: the timed mute has elapsed. Return to the indefinite
+      // mute it replaced, if any; otherwise unmuted. A failed write is
+      // harmless (the next read expires it again).
+      const after = isMuteScope(parsed.resume) ? activeMute(null, parsed.resume) : { ...UNMUTED };
+        try { writeMuteState(after, path); } catch {}
+        return after;
     }
   }
 
-  return activeMute(until, scope);
+  return activeMute(until, scope, isMuteScope(parsed.resume) ? parsed.resume : null);
 }
 
 /** Atomic JSON state write (temp + rename): no partial-file window. */
@@ -125,7 +146,12 @@ export function writeStateFile(path: string, value: unknown): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(value));
-  renameSync(tmp, path); // atomic on the same filesystem - no partial-file window
+  try {
+    renameSync(tmp, path); // atomic on the same filesystem - no partial-file window
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    throw error;
+  }
 }
 
 export function writeMuteState(state: MuteState, path: string = resolveMuteStatePath()): void {
@@ -141,7 +167,10 @@ export function setMuteState(
   const muted_until = muted && durationMinutes
     ? new Date(Date.now() + durationMinutes * 60_000).toISOString()
     : null;
-  const state: MuteState = muted ? activeMute(muted_until, scope) : { ...UNMUTED };
+  const resume = muted_until ? resumeScopeFor(path) : null;
+  const state: MuteState = !muted ? { ...UNMUTED }
+    : muted_until ? timedMute(muted_until, scope, resume)
+    : activeMute(null, scope);
   writeMuteState(state, path);
   return state;
 }
@@ -176,8 +205,13 @@ export function parseMuteUntil(value: unknown, now: number = Date.now()): string
     throw new Error("Invalid body: 'until' must be an ISO 8601 timestamp");
   }
   // Require a date + time shape; Date.parse alone accepts loose strings.
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value.trim())) {
+  const date = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}/.exec(value.trim());
+  if (!date) {
     throw new Error("Invalid body: 'until' must be an ISO 8601 timestamp");
+  }
+  const [year, month, day] = date.slice(1).map(Number);
+  if (new Date(Date.UTC(year, month - 1, day)).getUTCDate() !== day || month < 1 || month > 12) {
+    throw new Error("Invalid body: 'until' is not a real calendar date");
   }
   const deadline = Date.parse(value);
   if (Number.isNaN(deadline)) {
@@ -217,7 +251,12 @@ export function setMuteUntil(
   path?: string,
   scope: MuteScope = "all",
 ): MuteState {
-  const state = activeMute(parseMuteUntil(untilIso), scope);
+  const deadline = parseMuteUntil(untilIso);
+  const current = readMuteState(path);
+  const resume = current.muted_until === deadline && current.resume && scope !== "all" && current.resume !== scope
+    ? null
+    : resumeScopeFor(path);
+  const state = timedMute(deadline, scope, resume);
   writeMuteState(state, path);
   return state;
 }

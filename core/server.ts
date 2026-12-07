@@ -25,9 +25,10 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { edgeRateFromSpeed } from "./edge-rate";
-import { echoConfigStatus, parseBoundedInt, resolveEchoEnv } from "./env";
+import { eckoConfigStatus, parseBoundedInt, resolveEckoEnv } from "./env";
 import { formatMuteUntilLocal, isMicMuted, isMuteScope, isTtsMuted, readMuteState, setMuteState, setMuteUntil, toggleMuteState } from "./mute";
 import { isOutputMode, readOutputMode, writeOutputMode } from "./output-mode";
+import { bannerSwitch, feedbackSwitch } from "./switches";
 import { isCaptureActive, readCaptureState, resolveCaptureStatePath } from "./capture-guard";
 import { PlayQueue } from "./play-queue";
 import {
@@ -80,6 +81,16 @@ import {
   setCircuitBreakerLogger,
   shouldSkipProvider,
 } from "./circuit-breaker";
+import { parseFocusHint } from "../shared/focus-hint";
+import type { FocusHint } from "../shared/focus-hint";
+
+function isTrustedVisualRequest(req: Request, port: string): boolean {
+  const origin = req.headers.get("origin");
+  if (origin !== null && !new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]).has(origin)) return false;
+  const browserRequest = ["sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest"].some(name => req.headers.has(name));
+  return !browserRequest || req.headers.get("sec-fetch-site") === "same-origin";
+}
+
 
 // =============================================================================
 // Types and Interfaces
@@ -206,23 +217,24 @@ function log(level: 'info' | 'warn' | 'error', message: string, ctx?: LogContext
 // =============================================================================
 
 // Env-file config (first found wins per key; a real process value always
-// beats every file) is resolved through resolveEchoEnv (core/env.ts), which
+// beats every file) is resolved through resolveEckoEnv (core/env.ts), which
 // NEVER writes to process.env — importing this module must not leak the
-// operator's env-file identity (ECHO_VOICE_*) into same-process adapter code
+// operator's env-file identity (ECKO_VOICE_*) into same-process adapter code
 // or its tests (the pi-adapter "Atlas" pollution; AGENTS.md #47 class hazard).
 
 // Floor 0, not 1, because this also parses the LIVE process value, where `PORT=0`
 // is the tests' ephemeral-bind mode; rejecting it would silently point every
 // importing test at the operator's real :3246 daemon. A configured port cannot
-// reach 0 — config.json validation bounds it to 1-65535 (shared/echo-env.ts), the
+// reach 0 — config.json validation bounds it to 1-65535 (shared/ecko-env.ts), the
 // range the pure-bash surfaces can follow. The ceiling here is the last guard
 // against a live value throwing inside Bun.serve and crash-looping the daemon.
-const PORT = parseBoundedInt(resolveEchoEnv("PORT"), 3246, 0, 65535);
-const CONFIG_STATUS = echoConfigStatus();
+const PORT = parseBoundedInt(resolveEckoEnv("PORT"), 3246, 0, 65535);
+const CONFIG_STATUS = eckoConfigStatus();
 const DASHBOARD_HTML_PATH = join(import.meta.dir, 'dashboard.html');
 const DASHBOARD_PATHS = new Set(["/", "/dashboard", "/dashboard/config"]);
-const GUARDED_WRITE_PATHS = new Set(["/mute", "/mode", "/replay"]);
-const ECHO_VERSION: string | null = (() => {
+const GUARDED_WRITE_PATHS = new Set(["/mute", "/mode", "/banner", "/feedback", "/replay"]);
+const CONTROL_WRITE_PATHS = new Set(["/mute", "/mode", "/banner", "/feedback"]);
+const ECKO_VERSION: string | null = (() => {
   // Staged payload carries manifest.json; a checkout run has package.json.
   for (const f of ['manifest.json', 'package.json']) {
     try {
@@ -232,17 +244,17 @@ const ECHO_VERSION: string | null = (() => {
   }
   return null;
 })();
-const VOICES_PATH = resolveEchoEnv("VOICES_PATH") || join(import.meta.dir, 'voices.json');
+const VOICES_PATH = resolveEckoEnv("VOICES_PATH") || join(import.meta.dir, 'voices.json');
 const DEFAULT_MACOS_VOICE = 'Daniel (Enhanced)';
 const ELEVENLABS_TIMEOUT_MS = 10_000;
 const KOKORO_TIMEOUT_MS = 10_000;
-const DEFAULT_NOTIFICATION_TITLE = resolveEchoEnv("ECHO_DEFAULT_TITLE") ?? "Voice Notification";
-const AUDIO_PROCESS_TIMEOUT_MS = parseInt(resolveEchoEnv("ECHO_AUDIO_PROCESS_TIMEOUT_MS") ?? "60000");
-const NOTIFICATION_PROCESS_TIMEOUT_MS = parseInt(resolveEchoEnv("ECHO_NOTIFICATION_PROCESS_TIMEOUT_MS") ?? "10000");
-const AUDIO_CACHE_DIR = resolveEchoEnv("ECHO_AUDIO_CACHE_DIR") ?? (
+const DEFAULT_NOTIFICATION_TITLE = resolveEckoEnv("ECKO_DEFAULT_TITLE") ?? "Voice Notification";
+const AUDIO_PROCESS_TIMEOUT_MS = parseInt(resolveEckoEnv("ECKO_AUDIO_PROCESS_TIMEOUT_MS") ?? "60000");
+const NOTIFICATION_PROCESS_TIMEOUT_MS = parseInt(resolveEckoEnv("ECKO_NOTIFICATION_PROCESS_TIMEOUT_MS") ?? "10000");
+const AUDIO_CACHE_DIR = resolveEckoEnv("ECKO_AUDIO_CACHE_DIR") ?? (
   process.platform === 'darwin'
-    ? join(homedir(), 'Library', 'Caches', 'echo', 'audio')
-    : join(resolveEchoEnv("XDG_CACHE_HOME") || join(homedir(), '.cache'), 'echo', 'audio')
+    ? join(homedir(), 'Library', 'Caches', 'ecko', 'audio')
+    : join(resolveEckoEnv("XDG_CACHE_HOME") || join(homedir(), '.cache'), 'ecko', 'audio')
 );
 
 // Resolve environment variables in config values
@@ -250,7 +262,7 @@ function resolveEnvVar(value: string | undefined): string | undefined {
   if (!value) return value;
   const match = value.match(/^\$\{([^}]+)\}$/);
   if (match) {
-    return resolveEchoEnv(match[1]);
+    return resolveEckoEnv(match[1]);
   }
   return value;
 }
@@ -346,7 +358,7 @@ function escapeRegex(str: string): string {
 }
 
 function loadPronunciations(): void {
-  const pronPath = resolveEchoEnv("PRONUNCIATIONS_PATH") || join(import.meta.dir, 'pronunciations.json');
+  const pronPath = resolveEckoEnv("PRONUNCIATIONS_PATH") || join(import.meta.dir, 'pronunciations.json');
   try {
     if (!existsSync(pronPath)) {
       console.warn('⚠️  No pronunciations.json found — TTS will use default pronunciations');
@@ -483,7 +495,7 @@ export function getVoiceMapping(identifier: string | null): VoiceMapping | null 
 }
 
 // The edge-tts voice-name grammar is owned by `shared/edge-voice.ts` — the daemon and
-// the adapters' `/echo-voice` scaffold both enforce it, so it is defined once there and
+// the adapters' `/ecko-voice` scaffold both enforce it, so it is defined once there and
 // re-exported here for existing callers.
 export { looksLikeEdgeVoice };
 
@@ -504,6 +516,7 @@ function stripMarkers(message: string): string {
 
 function sanitizeForSpeech(input: string): string {
   const cleaned = input
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .replace(/<script/gi, '')
     .replace(/\.\.\//g, '')
     .replace(/[;&|><`$\\]/g, '')
@@ -557,13 +570,42 @@ function cleanupAudioTempDir(dir: string): void {
   }
 }
 
+const playbackSignal = new AsyncLocalStorage<AbortSignal>();
+const PROCESS_KILL_GRACE_MS = 1000;
+
+function playbackCancelled(): boolean {
+  return playbackSignal.getStore()?.aborted === true;
+}
+
+function terminateProcess(proc: ReturnType<typeof spawn>, onExited: () => void): void {
+  if (proc.exitCode !== null || proc.signalCode !== null) {
+    onExited();
+    return;
+  }
+  const escalate = setTimeout(() => proc.kill('SIGKILL'), PROCESS_KILL_GRACE_MS);
+  proc.once('exit', () => {
+    clearTimeout(escalate);
+    onExited();
+  });
+  proc.kill('SIGTERM');
+}
+
 function waitForProcess(proc: ReturnType<typeof spawn>, label: string, timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
+    const signal = playbackSignal.getStore();
     let settled = false;
+    let cancelled = false;
+    const cancelledError = () => new Error(`${label} cancelled by the playback watchdog`);
+    const cancel = () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      terminateProcess(proc, () => finish(cancelledError()));
+    };
     const finish = (error?: Error) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
+      signal?.removeEventListener('abort', cancel);
       if (error) reject(error);
       else resolve();
     };
@@ -575,9 +617,12 @@ function waitForProcess(proc: ReturnType<typeof spawn>, label: string, timeoutMs
 
     proc.on('error', (error) => finish(error));
     proc.on('exit', (code) => {
-      if (code === 0) finish();
+      if (cancelled) finish(cancelledError());
+      else if (code === 0) finish();
       else finish(new Error(`${label} exited with code ${code}`));
     });
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once: true });
   });
 }
 
@@ -628,7 +673,7 @@ function recordPlayback(file: string, playStart: number, playEnd: number, outcom
 // Play one file through afplay at the configured volume, depositing playback
 // metrics for the audio-lifecycle log either way. Throws on failure.
 async function afplayFile(file: string): Promise<void> {
-  const proc = spawn('/usr/bin/afplay', ['-v', getVolumeSetting().toString(), file]);
+  const proc = spawn(MACOS_AFPLAY_BIN, ['-v', getVolumeSetting().toString(), file]);
   const playStart = Date.now();
   try {
     await waitForProcess(proc, 'afplay', AUDIO_PROCESS_TIMEOUT_MS);
@@ -649,13 +694,13 @@ async function playAudio(audioBuffer: ArrayBuffer, format: 'mp3' | 'wav' | 'aiff
   }
 }
 
-// Notification sounds: Echo's bundled file per slot, overridable by config, with
+// Notification sounds: Ecko's bundled file per slot, overridable by config, with
 // a macOS system sound as the last resort. A configured path that fails goes
 // straight to the system sound, never to the bundled file.
 const SLOT_SOUND_CONFIG_KEY: Record<NotifySlot, string> = {
-  request: "ECHO_SOUND_REQUEST",
-  done: "ECHO_SOUND_DONE",
-  generic: "ECHO_SOUND_GENERIC",
+  request: "ECKO_SOUND_REQUEST",
+  done: "ECKO_SOUND_DONE",
+  generic: "ECKO_SOUND_GENERIC",
 };
 const SLOT_SYSTEM_SOUND: Record<NotifySlot, string> = {
   request: "/System/Library/Sounds/Glass.aiff",
@@ -664,8 +709,9 @@ const SLOT_SYSTEM_SOUND: Record<NotifySlot, string> = {
 };
 
 async function playSlotSound(slot: NotifySlot): Promise<void> {
-  const file = resolveEchoEnv(SLOT_SOUND_CONFIG_KEY[slot]) || join(import.meta.dir, "sounds", `${slot}.wav`);
+  const file = resolveEckoEnv(SLOT_SOUND_CONFIG_KEY[slot]) || join(import.meta.dir, "sounds", `${slot}.wav`);
   for (const candidate of [file, SLOT_SYSTEM_SOUND[slot]]) {
+    if (playbackCancelled()) break;
     try {
       await afplayFile(candidate);
       return;
@@ -694,22 +740,23 @@ function spawnSafe(command: string, args: string[], timeoutMs = NOTIFICATION_PRO
 // Bounded parses: a NaN/negative/zero override must fall back to the default,
 // never to a degenerate value (0ms timeout = instant fail; 0 retries from NaN
 // would zero the loop → false success). retries floor 0, timeout/backoff floor 1.
-// All tuning values resolve through the canonical Echo configuration keys.
-const EDGETTS_TIMEOUT_MS = parseBoundedInt(resolveEchoEnv("ECHO_EDGETTS_TIMEOUT_MS"), 15000, 1);
-const EDGETTS_TIMEOUT_MAX_MS = parseBoundedInt(resolveEchoEnv("ECHO_EDGETTS_TIMEOUT_MAX_MS"), 60000, 1);
-const EDGETTS_TIMEOUT_PER_CHAR_MS = parseBoundedInt(resolveEchoEnv("ECHO_EDGETTS_TIMEOUT_PER_CHAR_MS"), 20, 0);
-const EDGETTS_HEALTH_TIMEOUT_MS = parseBoundedInt(resolveEchoEnv("ECHO_EDGETTS_HEALTH_TIMEOUT_MS"), 3000, 1);
-const EDGETTS_SYNTH_RETRIES = parseBoundedInt(resolveEchoEnv("ECHO_EDGETTS_SYNTH_RETRIES"), 1, 0);
-const EDGETTS_SYNTH_BACKOFF_MS = parseBoundedInt(resolveEchoEnv("ECHO_EDGETTS_SYNTH_BACKOFF_MS"), 250, 1);
+// All tuning values resolve through the canonical Ecko configuration keys.
+const EDGETTS_TIMEOUT_MS = parseBoundedInt(resolveEckoEnv("ECKO_EDGETTS_TIMEOUT_MS"), 15000, 1);
+const EDGETTS_TIMEOUT_MAX_MS = parseBoundedInt(resolveEckoEnv("ECKO_EDGETTS_TIMEOUT_MAX_MS"), 60000, 1);
+const EDGETTS_TIMEOUT_PER_CHAR_MS = parseBoundedInt(resolveEckoEnv("ECKO_EDGETTS_TIMEOUT_PER_CHAR_MS"), 20, 0);
+const EDGETTS_HEALTH_TIMEOUT_MS = parseBoundedInt(resolveEckoEnv("ECKO_EDGETTS_HEALTH_TIMEOUT_MS"), 3000, 1);
+const EDGETTS_SYNTH_RETRIES = parseBoundedInt(resolveEckoEnv("ECKO_EDGETTS_SYNTH_RETRIES"), 1, 0);
+const EDGETTS_SYNTH_BACKOFF_MS = parseBoundedInt(resolveEckoEnv("ECKO_EDGETTS_SYNTH_BACKOFF_MS"), 250, 1);
 const PYTHON3_PATH = '/opt/homebrew/bin/python3';
-// The macOS fallback speaker. Configurable like every other Echo path so an
+// The macOS fallback speaker. Configurable like every other Ecko path so an
 // operator can point it at a wrapper (and so an isolated run can prove queue
 // completion without an audio device), resolved through the canonical
 // configuration chain rather than read from process.env.
-const MACOS_SAY_BIN = resolveEchoEnv("ECHO_SAY_BIN") || '/usr/bin/say';
+const MACOS_SAY_BIN = resolveEckoEnv("ECKO_SAY_BIN") || '/usr/bin/say';
 // The legacy macOS banner, the same way: tests point it at a no-op so isolated
 // daemons never put a notification on the operator's screen.
-const MACOS_OSASCRIPT_BIN = resolveEchoEnv("ECHO_OSASCRIPT_BIN") || '/usr/bin/osascript';
+const MACOS_OSASCRIPT_BIN = resolveEckoEnv("ECKO_OSASCRIPT_BIN") || '/usr/bin/osascript';
+const MACOS_AFPLAY_BIN = resolveEckoEnv("ECKO_AFPLAY_BIN") || '/usr/bin/afplay';
 
 class EdgeProcessError extends Error {
   diagnostic: ProviderDiagnostic;
@@ -787,12 +834,21 @@ function runEdgeProcess(
   });
 
   return new Promise<ProviderDiagnostic>((resolve, reject) => {
+    const signal = playbackSignal.getStore();
     let settled = false;
     const command = edgeCommandLabel(phase);
+    let cancelled = false;
+    const cancelledDiagnostic = (): ProviderDiagnostic => ({ reason: 'cancelled', message: `${phase} cancelled by the playback watchdog` });
+    const cancel = () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      terminateProcess(child, () => finish(cancelledDiagnostic(), true));
+    };
     const finish = (diagnostic: ProviderDiagnostic, failed: boolean) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
+      signal?.removeEventListener('abort', cancel);
       const fullDiagnostic: ProviderDiagnostic = {
         phase,
         elapsed_ms: Date.now() - startedAt,
@@ -814,12 +870,16 @@ function runEdgeProcess(
       finish({ reason: 'spawn-error', message: error.message }, true);
     });
     child.on('exit', (code, signal) => {
-      if ((code ?? 1) === 0) {
+      if (cancelled) {
+        finish({ ...cancelledDiagnostic(), exit_code: code, signal: signal ? String(signal) : null }, true);
+      } else if ((code ?? 1) === 0) {
         finish({ reason: 'ok', exit_code: code, signal: signal ? String(signal) : null }, false);
       } else {
         finish({ reason: 'nonzero-exit', message: `${phase} exited with code ${code}`, exit_code: code, signal: signal ? String(signal) : null }, true);
       }
     });
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once: true });
   });
 }
 
@@ -880,7 +940,7 @@ class EdgeTTSProvider implements TTSProvider {
     // through to a fresh synthesis below rather than staying silent.
     const cachedFile = readTtsCache(edgettsVoice, rate, processedText);
     if (cachedFile) {
-      const player = process.platform === 'darwin' ? '/usr/bin/afplay' : 'mpv';
+      const player = process.platform === 'darwin' ? MACOS_AFPLAY_BIN : 'mpv';
       const playStart = Date.now();
       try {
         console.log(`⚡ Edge TTS cache hit (voice: ${edgettsVoice}, rate: ${rate}) — playing from disk`);
@@ -909,6 +969,7 @@ class EdgeTTSProvider implements TTSProvider {
           console.warn(`🔁 Edge TTS synth retry ${attempt}/${EDGETTS_SYNTH_RETRIES}...`);
           await Bun.sleep(EDGETTS_SYNTH_BACKOFF_MS * attempt);
         }
+        if (playbackCancelled()) return false;
         if (tmp) cleanupAudioTempDir(tmp.dir);
         tmp = createAudioTempFile('edgetts', 'mp3');
         console.log(`🌐 Edge TTS speaking (voice: ${edgettsVoice}, rate: ${rate}, timeout: ${synthTimeoutMs}ms)...`);
@@ -923,7 +984,8 @@ class EdgeTTSProvider implements TTSProvider {
         }
       }
 
-      if (synthDiagnostic) {
+      if (playbackCancelled()) return false;
+        if (synthDiagnostic) {
         // Synthesis failed after all retries → a genuine provider failure.
         recordProviderFailure('edgetts');
         if (synthDiagnostic.reason === 'timeout') {
@@ -957,7 +1019,7 @@ class EdgeTTSProvider implements TTSProvider {
 
       // --- Playback (a LOCAL concern: afplay/mpv). A playback failure must NOT
       //     open the edge-tts breaker — the provider already succeeded. ---
-      const player = process.platform === 'darwin' ? '/usr/bin/afplay' : 'mpv';
+      const player = process.platform === 'darwin' ? MACOS_AFPLAY_BIN : 'mpv';
       const playStart = Date.now();
       try {
         const play = spawn(player, [tmp!.file]);
@@ -1019,7 +1081,7 @@ class ElevenLabsProvider implements TTSProvider {
   private apiKey: string | undefined;
 
   constructor() {
-    this.apiKey = resolveEnvVar(voicesConfig.providers.elevenlabs.apiKey) || resolveEchoEnv("ELEVENLABS_API_KEY");
+    this.apiKey = resolveEnvVar(voicesConfig.providers.elevenlabs.apiKey) || resolveEckoEnv("ELEVENLABS_API_KEY");
   }
 
   isEnabled(): boolean {
@@ -1256,7 +1318,7 @@ export async function getProviderStatus(): Promise<Record<string, ProviderStatus
 // id / identity / fallback), the provider + voice actually used, and any
 // provider failures, circuit-breaker skips, or fallback hops along the way.
 // This is a machine-readable diagnostics stream, kept SEPARATE from the
-// human-readable daemon log (~/Library/Logs/echo.log).
+// human-readable daemon log (~/Library/Logs/ecko.log).
 //
 // Retention: a single size-capped JSONL file. On each write the file is pruned
 // back under the cap by dropping the oldest whole lines (newest always kept).
@@ -1264,26 +1326,26 @@ export async function getProviderStatus(): Promise<Record<string, ProviderStatus
 // best-effort — a logging failure must NEVER break a /notify.
 //
 // Path: user-owned (macOS ~/Library/Logs, else $XDG_STATE_HOME / ~/.local/state),
-// never /tmp, never the repo. Override with ECHO_RESOLUTION_LOG. Host-neutral: no
+// never /tmp, never the repo. Override with ECKO_RESOLUTION_LOG. Host-neutral: no
 // host-adapter knowledge here.
 //
 // Resolved at write time (not frozen at module load) so a process that sets the
-// override after import — e.g. a test setting ECHO_RESOLUTION_LOG before
+// override after import — e.g. a test setting ECKO_RESOLUTION_LOG before
 // its first /notify — writes to the intended path regardless of import order.
 // Production behavior is identical: env doesn't change at runtime, so every write
 // resolves the same path the daemon would have captured at startup.
 // =============================================================================
 
 function resolveResolutionLogPath(): string {
-  return resolveEchoEnv("ECHO_RESOLUTION_LOG") ?? (
+  return resolveEckoEnv("ECKO_RESOLUTION_LOG") ?? (
     process.platform === 'darwin'
-      ? join(homedir(), 'Library', 'Logs', 'echo', 'voice-resolution.jsonl')
-      : join(resolveEchoEnv("XDG_STATE_HOME") || join(homedir(), '.local', 'state'), 'echo', 'voice-resolution.jsonl')
+      ? join(homedir(), 'Library', 'Logs', 'ecko', 'voice-resolution.jsonl')
+      : join(resolveEckoEnv("XDG_STATE_HOME") || join(homedir(), '.local', 'state'), 'ecko', 'voice-resolution.jsonl')
   );
 }
 
-// ~1MB cap (floor 1KB). Override via ECHO_RESOLUTION_LOG_MAX_BYTES.
-const RESOLUTION_LOG_MAX_BYTES = parseBoundedInt(resolveEchoEnv("ECHO_RESOLUTION_LOG_MAX_BYTES"), 1_000_000, 1024);
+// ~1MB cap (floor 1KB). Override via ECKO_RESOLUTION_LOG_MAX_BYTES.
+const RESOLUTION_LOG_MAX_BYTES = parseBoundedInt(resolveEckoEnv("ECKO_RESOLUTION_LOG_MAX_BYTES"), 1_000_000, 1024);
 
 type AttemptOutcome = 'success' | 'failed' | 'unhealthy' | 'circuit-open' | 'disabled';
 
@@ -1422,6 +1484,13 @@ export async function speakWithFallback(
   // Notification sounds: `mute tts` or sounds-only mode play the slot sound
   // instead of speaking. Decided here, at dequeue, so coalescing, age-out, the
   // capture guard, and a mode switch made while the line waited all apply.
+  // Silent mode: a notify line (it carries a slot) makes no sound at all; the
+  // banner already fired at accept. Slotless lines (converse questions,
+  // replays) are explicit asks to hear something and still speak.
+  if (soundSlot && readOutputMode() === "silent") {
+    return { success: true, provider: 'silent', voice: null, attempts: [], muted: true };
+  }
+
   if (soundSlot && (ttsMuted || readOutputMode() === "sounds")) {
     try {
       await playSlotSound(soundSlot);
@@ -1429,6 +1498,14 @@ export async function speakWithFallback(
     } catch {
       return { success: false, provider: 'sound', voice: null, attempts: [], muted: ttsMuted, sound: true };
     }
+  }
+
+  // Audio feedback: in speech mode, a notify line plays its slot sound first,
+  // then speaks. A failed cue never blocks the speech.
+  if (soundSlot && feedbackSwitch.read()) {
+    try {
+      await playSlotSound(soundSlot);
+    } catch {}
   }
 
   // Build provider order: primary first, then fallback order
@@ -1444,6 +1521,7 @@ export async function speakWithFallback(
   const attempts: SpeakAttempt[] = [];
 
   for (const providerName of providerOrder) {
+    if (playbackCancelled()) break;
     const provider = providers[providerName];
     if (!provider) continue;
 
@@ -1587,20 +1665,125 @@ export async function speakWithFallback(
 // Notification handlers — banner at accept time, speech via the play queue
 // =============================================================================
 
+// Last visual-delivery attempt since startup. /health reads it; nothing is
+// invented before the first accepted notification. `posted` means osascript
+// exited 0, which is not proof Notification Center displayed the banner.
+type VisualDelivery = {
+  route: "osascript" | "native" | "app";
+  outcome: "posted" | "failed" | "spawn-error" | "skipped" | "disabled";
+  at: string;
+  detail: string;
+  reason?: string;
+};
+  let lastVisualDelivery: VisualDelivery | null = null;
+const VISUAL_ACK_TIMEOUT_MS = parseBoundedInt(resolveEckoEnv("ECKO_VISUAL_ACK_TIMEOUT_MS"), 2000, 200, 10000);
+const VISUAL_PATH = /^\/visual\/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
+const pendingVisuals = new Map<string, PendingVisual>();
+const completedVisuals = new Map<string, { outcome: "posted" | "fell-back"; expires: number }>();
+let visualClient: ReadableStreamDefaultController<Uint8Array> | null = null;
+let visualAuthorization: string | null = null;
+let visualLastAckAt: string | null = null;
+
+  function recordVisualDelivery(route: VisualDelivery["route"], outcome: VisualDelivery["outcome"], detail: string, reason?: string): void {
+  const row: VisualDelivery = { route, outcome, at: new Date().toISOString(), detail: detail.slice(0, 200), reason };
+  lastVisualDelivery = row;
+  log(outcome === "failed" || outcome === "spawn-error" ? "error" : "info",
+    `Banner ${route} ${outcome}${reason ? `: ${reason}` : ""}${row.detail ? `: ${row.detail}` : ""}`);
+}
+
 // Fire the legacy macOS banner immediately, OUTSIDE the play queue: a banner
 // is not audio, must never wait behind playback, and a superseded/dropped voice
 // line keeps its visual notification. Adapters that already delivered a native
 // visual notification pass the exact additive marker below and skip this path.
 // Raw HTTP callers and unknown marker values retain the legacy fallback.
-function showBanner(sanitizedTitle: string, sanitizedMessage: string): void {
+// The spawn is observed: a non-zero exit or a throw is recorded, not swallowed.
+function showBanner(sanitizedTitle: string, sanitizedMessage: string, slot: NotifySlot = "generic", focus?: FocusHint): void {
+  const body = stripMarkers(extractEmotionalMarker(sanitizedMessage).cleaned);
+  const fallback = (reason: string) => showScriptBanner(sanitizedTitle, body, reason);
+  if (!visualClient) return fallback("no-visual-client");
+  if (pendingVisuals.size >= 256) return fallback("app-failed");
+  const id = crypto.randomUUID();
+  const client = visualClient;
+  const expires = Date.now() + VISUAL_ACK_TIMEOUT_MS;
+  const timer = setTimeout(() => failVisual(id, "app-timeout"), VISUAL_ACK_TIMEOUT_MS);
+  pendingVisuals.set(id, { client, expires, timer, fallback });
+  sendSse(client, "event: notify\ndata: " + JSON.stringify({ id, title: sanitizedTitle, body, slot, expires_at: new Date(expires).toISOString(), focus }) + "\n\n");
+}
+
+function showScriptBanner(title: string, body: string, reason: string): void {
   try {
-    const visible = stripMarkers(extractEmotionalMarker(sanitizedMessage).cleaned);
-    const script = `display notification "${escapeForAppleScript(visible)}" with title "${escapeForAppleScript(sanitizedTitle)}" sound name ""`;
-    void spawnSafe(MACOS_OSASCRIPT_BIN, ['-e', script])
-      .catch((error) => console.error("Notification display error:", error));
+    const script = `display notification "${escapeForAppleScript(body)}" with title "${escapeForAppleScript(title)}" sound name ""`;
+    void spawnSafe(MACOS_OSASCRIPT_BIN, ["-e", script])
+      .then(() => recordVisualDelivery("osascript", "posted", "", reason))
+      .catch(error => recordVisualDelivery("osascript", "failed", String(error), reason));
   } catch (error) {
-    console.error("Notification display error:", error);
+    recordVisualDelivery("osascript", "spawn-error", String(error), reason);
   }
+}
+
+type PendingVisual = {
+  client: ReadableStreamDefaultController<Uint8Array>;
+  expires: number;
+  timer: ReturnType<typeof setTimeout>;
+  fallback: (reason: string) => void;
+};
+
+function finishVisual(id: string, outcome: "posted" | "fell-back"): PendingVisual | undefined {
+  const pending = pendingVisuals.get(id);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pendingVisuals.delete(id);
+  for (const [key, entry] of completedVisuals) {
+    if (entry.expires <= Date.now()) completedVisuals.delete(key);
+  }
+  if (completedVisuals.size >= 1024) completedVisuals.delete(completedVisuals.keys().next().value!);
+  completedVisuals.set(id, { outcome, expires: Date.now() + 60000 });
+  return pending;
+}
+
+function failVisual(id: string, reason: string): void {
+  finishVisual(id, "fell-back")?.fallback(reason);
+}
+
+function disconnectVisual(client: ReadableStreamDefaultController<Uint8Array>): void {
+  if (visualClient === client) visualClient = null;
+  for (const [id, pending] of pendingVisuals) {
+    if (pending.client === client) failVisual(id, "app-disconnected");
+  }
+}
+
+async function acknowledgeVisual(req: Request, id: string): Promise<Response> {
+  let body: Record<string, unknown>;
+  try {
+    body = await readJsonObject(req);
+    if (typeof body.outcome !== "string" || !["posted", "denied", "failed", "expired"].includes(body.outcome) ||
+        (body.authorization !== undefined && (typeof body.authorization !== "string" || !["authorized", "denied", "notDetermined", "provisional", "ephemeral"].includes(body.authorization))) ||
+        (body.listed !== undefined && typeof body.listed !== "boolean") ||
+        (body.detail !== undefined && (typeof body.detail !== "string" || body.detail.length > 200))) throw new Error("Invalid visual acknowledgement");
+  } catch {
+    return Response.json({ accepted: false, reason: "bad-body" }, { status: 400 });
+  }
+  let pending = pendingVisuals.get(id);
+  if (pending && pending.expires <= Date.now()) {
+    failVisual(id, "app-timeout");
+    pending = undefined;
+  }
+  if (!pending) {
+    const completed = completedVisuals.get(id);
+    if (!completed || completed.expires <= Date.now()) return Response.json({ accepted: false, reason: "unknown-id" }, { status: 404 });
+    return completed.outcome === "posted" ? Response.json({ accepted: true }) : Response.json({ accepted: false, reason: "fell-back" }, { status: 409 });
+  }
+  if (pending.client === visualClient) {
+    visualAuthorization = typeof body.authorization === "string" ? body.authorization : null;
+    visualLastAckAt = new Date().toISOString();
+  }
+  if (body.outcome === "posted" && (body.authorization === undefined || body.authorization === "authorized")) {
+    finishVisual(id, "posted");
+    recordVisualDelivery("app", "posted", "");
+  } else {
+    failVisual(id, `app-${body.outcome === "posted" ? "denied" : body.outcome}`);
+  }
+  return Response.json({ accepted: true });
 }
 
 // The play queue's injected player: speak one line and record its resolution
@@ -1706,8 +1889,20 @@ const requestCounts = new Map<string, { count: number; resetTime: number }>();
 const RATE_LIMIT = 10;
 const RATE_WINDOW = 60000;
 
+let lastRateSweep = 0;
+
+export function rateLimitBucketCount(): number {
+  return requestCounts.size;
+}
+
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
+  if (now - lastRateSweep > RATE_WINDOW) {
+    for (const [key, entry] of requestCounts) {
+      if (now > entry.resetTime) requestCounts.delete(key);
+    }
+    lastRateSweep = now;
+  }
   const record = requestCounts.get(ip);
 
   if (!record || now > record.resetTime) {
@@ -1741,8 +1936,8 @@ function isLoopbackAddress(address: string | undefined): boolean {
 // Queued lines coalesce newest-per-session (R4) and age out at dequeue (R5);
 // both outcomes are recorded in the audio-lifecycle log as minimal disposition
 // rows (R7). A hung player is bounded by the queue's watchdog, and liveness is
-// visible in /health. Knobs: ECHO_PLAY_QUEUE_AGE_CAP_MS /
-// ECHO_PLAY_QUEUE_MAX_DEPTH / ECHO_PLAY_QUEUE_PLAYER_TIMEOUT_MS.
+// visible in /health. Knobs: ECKO_PLAY_QUEUE_AGE_CAP_MS /
+// ECKO_PLAY_QUEUE_MAX_DEPTH / ECKO_PLAY_QUEUE_PLAYER_TIMEOUT_MS.
 
 // Voice lines ONLY — banner-only notifications never enter the queue (the
 // banner fires at accept time in acceptNotification), so they can never
@@ -1763,7 +1958,7 @@ interface NotifyJobPayload {
 }
 
 const playQueue = new PlayQueue<NotifyJobPayload>({
-  player: async (job) => {
+  player: (job, signal) => playbackSignal.run(signal, async () => {
     const p = job.payload;
     markPlaybackPlaying(p.requestId);
     const result = await speakNotification(p.message, p.voiceId, p.voiceSettings, p.sessionId, p.requestId, p.speakMode, p.soundSlot);
@@ -1781,11 +1976,11 @@ const playQueue = new PlayQueue<NotifyJobPayload>({
     // verbatim, and telling a muted operator that a provider failed sends them
     // to the wrong fix.
     const failureDetail = result.held_for_capture ? "capture guard held playback"
-      : result.muted ? "echo is muted, so the line was not spoken"
+      : result.muted ? "ecko is muted, so the line was not spoken"
       : "speech provider failed";
     markPlaybackCompleted(p.requestId, result.success, failureDetail);
     log('info', `✅ Notification delivered`, { requestId: p.requestId, sessionId: p.sessionId ?? undefined });
-  },
+  }),
   onDisposition: (job, disposition, reason) => {
     markPlaybackFailed(job.id, `${disposition}: ${reason}`);
     log('info', `⏭️  Notification ${disposition} (${reason})`, { requestId: job.id, sessionId: job.sessionId ?? undefined });
@@ -1860,6 +2055,7 @@ function acceptNotification(
     captureReservation?: CaptureReservationRequest;
     speakMode?: SpeakMode;
     slot?: NotifySlot;
+    focus?: FocusHint;
   },
 ): void {
   const titleValidation = validateInput(opts.title);
@@ -1870,8 +2066,11 @@ function acceptNotification(
   if (!messageValidation.valid) {
     throw new Error(`Invalid message: ${messageValidation.error}`);
   }
+  if (!stripMarkers(extractEmotionalMarker(messageValidation.sanitized!).cleaned)) {
+    throw new Error("Invalid message: Message contains no valid content after sanitization");
+  }
   if (!opts.voiceEnabled && opts.captureReservation) {
-    throw new Error("capture_reservation requires voice_enabled");
+    throw new Error("Invalid capture_reservation: requires voice_enabled");
   }
   if (opts.captureReservation && isMicMuted()) {
     throw new Error("Invalid capture_reservation: microphone is muted");
@@ -1881,8 +2080,12 @@ function acceptNotification(
   // the queue so it shows immediately and survives supersede/age-drop. The
   // exact native marker is the only opt-out; absent/unknown values preserve
   // raw HTTP compatibility and the macOS fallback.
-  if (!opts.nativeVisualShown) {
-    showBanner(titleValidation.sanitized!, messageValidation.sanitized!);
+  if (opts.nativeVisualShown) {
+    recordVisualDelivery("native", "skipped", "");
+  } else if (!bannerSwitch.read()) {
+    recordVisualDelivery("osascript", "disabled", "");
+  } else {
+    showBanner(titleValidation.sanitized!, messageValidation.sanitized!, opts.slot, opts.focus);
   }
 
   if (!opts.voiceEnabled) {
@@ -1918,13 +2121,174 @@ function acceptNotification(
 // Declared once: routing and rate-limit bucketing must agree on exactly which
 // paths are converse's opt-in status and control routes, or a path that answers
 // on one list is billed to the wrong bucket on the other.
+async function readJsonObject(req: Request): Promise<Record<string, any>> {
+  let data: unknown;
+  try {
+    data = await req.json();
+  } catch {
+    throw new Error("Invalid JSON body");
+  }
+  if (typeof data !== "object" || data === null) {
+    throw new Error("Invalid body: expected a JSON object");
+  }
+  return data as Record<string, any>;
+}
+
 const COMPLETION_PATH = /^\/notify\/([^/]+)\/completion$/;
 const CAPTURE_RESERVATION_GRANT_PATH = /^\/notify\/capture-reservations\/([^/]+)\/grant$/;
 const CAPTURE_RESERVATION_RELEASE_PATH = /^\/notify\/capture-reservations\/([^/]+)\/release$/;
 const CAPTURE_RESERVATION_PATH = /^\/notify\/capture-reservations\/[^/]+\/(grant|release)$/;
 
+async function healthBody(): Promise<Record<string, unknown>> {
+  const providerStatus = await getProviderStatus();
+  return {
+    status: "healthy",
+    port: PORT,
+    version: ECKO_VERSION,
+    voice_system: `Multi-provider TTS (${voicesConfig.fallbackOrder.join(" → ")})`,
+    config_source: "voices.json",
+    // Additive: config.json's contribution. `ignored_keys` non-empty means
+    // the file loaded but those keys failed validation and were dropped —
+    // every other setting still applied. Visible without reading the log.
+    config: {
+      path: CONFIG_STATUS.path,
+      present: CONFIG_STATUS.present,
+      valid: CONFIG_STATUS.errors.length === 0,
+      ignored_keys: CONFIG_STATUS.ignored,
+      retired_keys: CONFIG_STATUS.retired,
+      legacy_keys: CONFIG_STATUS.legacyKeys,
+      deprecated_environment: CONFIG_STATUS.deprecatedEnvironment,
+      errors: CONFIG_STATUS.errors,
+    },
+    activeProvider: voicesConfig.defaultProvider,
+    providers: providerStatus,
+    fallbackOrder: voicesConfig.fallbackOrder,
+    macos_fallback_voice: getMacOSFallbackVoice(),
+    pronunciation_rules: pronunciationRules.length,
+    emotional_presets: Object.keys(EMOTIONAL_PRESETS).length,
+    mute: readMuteState(),
+    // Additive: the mute deadline in the daemon's local zone ("3:30 PM").
+    mute_until_local: formatMuteUntilLocal(readMuteState().muted_until),
+    mode: readOutputMode(),
+    // Additive: whether accepted notifications post the macOS banner.
+    banner: { enabled: bannerSwitch.read() },
+    // Additive: whether speech mode plays the slot sound before speaking.
+    feedback: { enabled: feedbackSwitch.read() },
+    // Additive: the capture guard's resolved state file and current
+    // reading (idle unless a live external mic capture is in progress).
+    capture_guard: {
+      path: resolveCaptureStatePath(),
+      state: readCaptureState(),
+    },
+    capture_reservation: captureReservationView(),
+    // Additive (Phase 2): backlog + consumer liveness. `stalled` means
+    // the current job has outlived even the queue's own watchdog —
+    // the consumer is genuinely wedged, not just playing a long line.
+    play_queue: {
+      depth: playQueue.depth,
+      in_flight_ms: playQueue.inFlightMs,
+      stalled: playQueue.inFlightMs !== null && playQueue.inFlightMs > playQueue.playerTimeoutMs,
+    },
+    replay: {
+      available: spokenLineCount(),
+      capacity: SPEAK_HISTORY_CAPACITY,
+      default_n: REPLAY_DEFAULT_N,
+      max_n: REPLAY_MAX_N,
+    },
+    // Additive: the most recent visual delivery. null until the first
+    // accepted notification. `posted` means osascript exited 0.
+    visual: lastVisualDelivery
+      ? { route: lastVisualDelivery.route, outcome: lastVisualDelivery.outcome, at: lastVisualDelivery.at, reason: lastVisualDelivery.reason }
+      : null,
+    visual_client: { connected: visualClient !== null, authorization: visualAuthorization, last_ack_at: visualLastAckAt },
+    circuit_breakers: {
+      edgetts: {
+        open: circuitBreakers.edgetts.isOpen,
+        failures: circuitBreakers.edgetts.failures,
+      },
+      elevenlabs: {
+        open: circuitBreakers.elevenlabs.isOpen,
+        failures: circuitBreakers.elevenlabs.failures,
+      },
+      kokoro: {
+        open: circuitBreakers.kokoro.isOpen,
+        failures: circuitBreakers.kokoro.failures,
+      },
+      threshold: CIRCUIT_BREAKER_THRESHOLD,
+      reset_after_ms: CIRCUIT_BREAKER_RESET_MS,
+    },
+  };
+}
+
+const stateSubscribers = new Map<ReadableStreamDefaultController<Uint8Array>, string>();
+const stateClosers = new Map<ReadableStreamDefaultController<Uint8Array>, () => void>();
+const sseEncoder = new TextEncoder();
+let stateTicker: ReturnType<typeof setInterval> | null = null;
+
+function controlState(): string {
+  return JSON.stringify([readMuteState(), readOutputMode(), bannerSwitch.read(), feedbackSwitch.read()]);
+}
+
+function sendSse(controller: ReadableStreamDefaultController<Uint8Array>, chunk: string): void {
+  try {
+    controller.enqueue(sseEncoder.encode(chunk));
+  } catch {
+    stateClosers.get(controller)?.();
+  }
+}
+
+async function publishStateIfChanged(): Promise<void> {
+  if (stateSubscribers.size === 0) return;
+  const current = controlState();
+  const stale = [...stateSubscribers].filter(([, seen]) => seen !== current).map(([controller]) => controller);
+  if (stale.length === 0) return;
+  for (const controller of stale) stateSubscribers.set(controller, current);
+  const chunk = "event: state\ndata: " + JSON.stringify(await healthBody()) + "\n\n";
+  for (const controller of stale) sendSse(controller, chunk);
+}
+
+function stateEvents(signal: AbortSignal, visual = false): Response {
+  let subscriber: ReadableStreamDefaultController<Uint8Array> | null = null;
+  let ping: ReturnType<typeof setInterval> | null = null;
+  const stop = () => {
+    if (ping) clearInterval(ping);
+    if (subscriber) {
+      stateSubscribers.delete(subscriber);
+      stateClosers.delete(subscriber);
+      disconnectVisual(subscriber);
+      try { subscriber.close(); } catch {}
+      subscriber = null;
+    }
+    if (stateSubscribers.size === 0 && stateTicker) {
+      clearInterval(stateTicker);
+      stateTicker = null;
+    }
+    signal.removeEventListener("abort", stop);
+  };
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      subscriber = controller;
+      if (signal.aborted) return stop();
+      signal.addEventListener("abort", stop, { once: true });
+      stateClosers.set(controller, stop);
+      if (visual) {
+        if (visualClient) stateClosers.get(visualClient)?.();
+        visualClient = controller;
+        visualAuthorization = null;
+      }
+      stateSubscribers.set(controller, controlState());
+      stateTicker ??= setInterval(() => { void publishStateIfChanged(); }, 250);
+      ping = setInterval(() => sendSse(controller, ": ping\n\n"), 15000);
+      sendSse(controller, "event: state\ndata: " + JSON.stringify(await healthBody()) + "\n\n");
+    },
+    cancel: stop,
+  });
+  return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" } });
+}
+
 export const server = serve({
   port: PORT,
+  hostname: "127.0.0.1",
   async fetch(req, bunServer) {
     const url = new URL(req.url);
     const clientIp = req.headers.get('x-forwarded-for') || 'localhost';
@@ -1971,15 +2335,24 @@ export const server = serve({
     const healthGet = req.method === "GET" && url.pathname === "/health";
     // Dashboard page + its read-only config view: loopback only, and exempt
     // from rate limiting the same way loopback /health is (the page polls).
-    const dashboardGet = req.method === "GET" && DASHBOARD_PATHS.has(url.pathname);
+    const dashboardGet = req.method === "GET" && (DASHBOARD_PATHS.has(url.pathname) || url.pathname === "/events");
     if (dashboardGet && (!isLoopbackAddress(peer) || !isLocalHostHeader(req.headers.get("host"), bunServer.port))) {
       return new Response("Forbidden", { status: 403 });
     }
-    const exemptHealth = (healthGet || dashboardGet) && isLoopbackAddress(peer);
+    const visualAck = req.method === "POST" && VISUAL_PATH.exec(url.pathname);
+    if ((visualAck || (url.pathname === "/events" && url.searchParams.get("visual") === "1")) &&
+        (!isLoopbackAddress(peer) || !isLocalHostHeader(req.headers.get("host"), bunServer.port) ||
+         !isTrustedVisualRequest(req, url.port))) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    const controlWrite = req.method === "POST" && (CONTROL_WRITE_PATHS.has(url.pathname) || Boolean(visualAck));
+    const exemptHealth = (healthGet || dashboardGet || controlWrite) && isLoopbackAddress(peer);
     const rateKey = exemptHealth ? null
       : healthGet ? `health:${clientIp}`
       : url.pathname === "/mute" ? `mute:${clientIp}`
       : url.pathname === "/mode" ? `mode:${clientIp}`
+      : url.pathname === "/banner" ? `banner:${clientIp}`
+      : url.pathname === "/feedback" ? `feedback:${clientIp}`
       : url.pathname === "/replay" ? `replay:${clientIp}`
       : url.pathname === "/voices" ? `voices:${clientIp}`
       : COMPLETION_PATH.test(url.pathname) ? `notify-status:${clientIp}`
@@ -1998,7 +2371,7 @@ export const server = serve({
     // Same-origin write guard (ATL-ECHO-SNOOZE-DASH-01). A browser page on
     // another origin must not drive the controls the dashboard uses. Requests
     // without Origin/Referer (CLI, curl, host adapters) are unchanged.
-    if (req.method === "POST" && GUARDED_WRITE_PATHS.has(url.pathname) &&
+    if (req.method === "POST" && (GUARDED_WRITE_PATHS.has(url.pathname) || visualAck) &&
         !isSameOriginWrite(req.headers.get("origin"), req.headers.get("referer"), url.port)) {
       return new Response(
         JSON.stringify({ status: "error", message: "Cross-origin write rejected" }),
@@ -2011,21 +2384,23 @@ export const server = serve({
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
       });
     }
-    if (dashboardGet) {
+    if (dashboardGet && url.pathname !== "/events") {
       return new Response(Bun.file(DASHBOARD_HTML_PATH), {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",
           "X-Frame-Options": "DENY",
-          "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+          "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
         },
       });
     }
 
+    if (visualAck) return acknowledgeVisual(req, visualAck[1]!);
+
     if (url.pathname === "/notify" && req.method === "POST") {
       const reqId = generateRequestId();
       try {
-        const data = await req.json();
+        const data = await readJsonObject(req);
         const title = data.title || DEFAULT_NOTIFICATION_TITLE;
         const message = data.message || "Task completed";
         const parsedSpeakMode = parseSpeakMode(data.speak_mode);
@@ -2076,7 +2451,7 @@ export const server = serve({
         // (plan R7). True playback outcome lives in the audio-lifecycle log.
         acceptNotification(reqId, {
           title, message, voiceEnabled, voiceId, voiceSettings, sessionId, nativeVisualShown,
-          captureReservation, speakMode, slot: parsedSlot.slot,
+          captureReservation, speakMode, slot: parsedSlot.slot, focus: parseFocusHint(data.focus),
         });
 
         log('info', `📥 Notification accepted (queue depth: ${playQueue.depth})`, ctx);
@@ -2155,7 +2530,7 @@ export const server = serve({
     if (url.pathname === "/notify/personality" && req.method === "POST") {
       const reqId = generateRequestId();
       try {
-        const data = await req.json();
+        const data = await readJsonObject(req);
         const message = data.message || "Notification";
         const ctx: LogContext = { requestId: reqId, sessionId: data.session_id, source: data.source };
 
@@ -2271,7 +2646,8 @@ export const server = serve({
     // /mute — runtime mute (#83 / FM-446). An explicit JSON body sets state;
     // an EMPTY body toggles `all`, so a one-keystroke hotkey needs no state
     // knowledge. `{scope}` without `muted` toggles that scope. Optional `scope`
-    // is tts | mic | all (default all). Response is always {muted, muted_until, scope}.
+    // is tts | mic | all (default all). Response is always {muted, muted_until, scope}, plus
+    // `resume` when a timed mute replaced an indefinite one it will return to.
     if (url.pathname === "/mute" && req.method === "POST") {
       const reqId = generateRequestId();
       try {
@@ -2285,6 +2661,9 @@ export const server = serve({
             data = JSON.parse(text);
           } catch {
             throw new Error("Invalid JSON body");
+          }
+          if (typeof data !== "object" || data === null) {
+            throw new Error("Invalid body: expected a JSON object");
           }
           if (data.scope !== undefined && !isMuteScope(data.scope)) {
             throw new Error("Invalid body: 'scope' must be tts, mic, or all");
@@ -2307,7 +2686,8 @@ export const server = serve({
               throw new Error("Invalid body: 'muted' must be a boolean");
             }
             if (data.duration_minutes !== undefined &&
-                (typeof data.duration_minutes !== "number" || !Number.isFinite(data.duration_minutes) || data.duration_minutes <= 0)) {
+                (typeof data.duration_minutes !== "number" || !Number.isFinite(data.duration_minutes) || data.duration_minutes <= 0 ||
+                 Number.isNaN(new Date(Date.now() + data.duration_minutes * 60_000).getTime()))) {
               throw new Error("Invalid body: 'duration_minutes' must be a positive number");
             }
             state = setMuteState(data.muted, data.duration_minutes, undefined, data.scope ?? "all");
@@ -2336,6 +2716,33 @@ export const server = serve({
 
     // Output mode (speech | sounds). Body `{mode}`; response is the resulting
     // `{mode}`. Status is read through GET /health.
+    const switchEndpoint = req.method === "POST"
+      ? [bannerSwitch, feedbackSwitch].find((s) => url.pathname === `/${s.name}`)
+      : undefined;
+    if (switchEndpoint) {
+      const reqId = generateRequestId();
+      let data: unknown;
+      try {
+        data = await req.json();
+      } catch {
+        data = undefined;
+      }
+      const enabled = typeof data === "object" && data !== null && "enabled" in data ? data.enabled : undefined;
+      if (typeof enabled !== "boolean") {
+        log('error', `${switchEndpoint.name} error: Invalid body: 'enabled' must be true or false`, { requestId: reqId });
+        return new Response(
+          JSON.stringify({ status: "error", message: "Invalid body: 'enabled' must be true or false", request_id: reqId }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 400 },
+        );
+      }
+      switchEndpoint.write(enabled);
+      log('info', `🎚️  ${switchEndpoint.name} ${enabled ? "on" : "off"}`, { requestId: reqId });
+      return new Response(JSON.stringify({ enabled }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 200,
+      });
+    }
+
     if (url.pathname === "/mode" && req.method === "POST") {
       const reqId = generateRequestId();
       try {
@@ -2347,7 +2754,7 @@ export const server = serve({
         }
         const mode = typeof data === "object" && data !== null && "mode" in data ? data.mode : undefined;
         if (!isOutputMode(mode)) {
-          throw new Error("Invalid body: 'mode' must be speech or sounds");
+          throw new Error("Invalid body: 'mode' must be speech, sounds, or silent");
         }
         writeOutputMode(mode);
         log('info', `🔔 Output mode ${mode}`, { requestId: reqId });
@@ -2384,79 +2791,15 @@ export const server = serve({
     }
 
     if (url.pathname === "/health" && req.method === "GET") {
-      const providerStatus = await getProviderStatus();
+      return new Response(JSON.stringify(await healthBody()), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 200
+      });
+    }
 
-      return new Response(
-        JSON.stringify({
-          status: "healthy",
-          port: PORT,
-          version: ECHO_VERSION,
-          voice_system: `Multi-provider TTS (${voicesConfig.fallbackOrder.join(" → ")})`,
-          config_source: "voices.json",
-          // Additive: config.json's contribution. `ignored_keys` non-empty means
-          // the file loaded but those keys failed validation and were dropped —
-          // every other setting still applied. Visible without reading the log.
-          config: {
-            path: CONFIG_STATUS.path,
-            present: CONFIG_STATUS.present,
-            valid: CONFIG_STATUS.errors.length === 0,
-            ignored_keys: CONFIG_STATUS.ignored,
-            retired_keys: CONFIG_STATUS.retired,
-            errors: CONFIG_STATUS.errors,
-          },
-          activeProvider: voicesConfig.defaultProvider,
-          providers: providerStatus,
-          fallbackOrder: voicesConfig.fallbackOrder,
-          macos_fallback_voice: getMacOSFallbackVoice(),
-          pronunciation_rules: pronunciationRules.length,
-          emotional_presets: Object.keys(EMOTIONAL_PRESETS).length,
-          mute: readMuteState(),
-          // Additive: the mute deadline in the daemon's local zone ("3:30 PM").
-          mute_until_local: formatMuteUntilLocal(readMuteState().muted_until),
-          mode: readOutputMode(),
-          // Additive: the capture guard's resolved state file and current
-          // reading (idle unless a live external mic capture is in progress).
-          capture_guard: {
-            path: resolveCaptureStatePath(),
-            state: readCaptureState(),
-          },
-          capture_reservation: captureReservationView(),
-          // Additive (Phase 2): backlog + consumer liveness. `stalled` means
-          // the current job has outlived even the queue's own watchdog —
-          // the consumer is genuinely wedged, not just playing a long line.
-          play_queue: {
-            depth: playQueue.depth,
-            in_flight_ms: playQueue.inFlightMs,
-            stalled: playQueue.inFlightMs !== null && playQueue.inFlightMs > playQueue.playerTimeoutMs,
-          },
-          replay: {
-            available: spokenLineCount(),
-            capacity: SPEAK_HISTORY_CAPACITY,
-            default_n: REPLAY_DEFAULT_N,
-            max_n: REPLAY_MAX_N,
-          },
-          circuit_breakers: {
-            edgetts: {
-              open: circuitBreakers.edgetts.isOpen,
-              failures: circuitBreakers.edgetts.failures,
-            },
-            elevenlabs: {
-              open: circuitBreakers.elevenlabs.isOpen,
-              failures: circuitBreakers.elevenlabs.failures,
-            },
-            kokoro: {
-              open: circuitBreakers.kokoro.isOpen,
-              failures: circuitBreakers.kokoro.failures,
-            },
-            threshold: CIRCUIT_BREAKER_THRESHOLD,
-            reset_after_ms: CIRCUIT_BREAKER_RESET_MS,
-          },
-        }),
-        {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-          status: 200
-        }
-      );
+    if (url.pathname === "/events" && req.method === "GET") {
+      bunServer.timeout(req, 0);
+      return stateEvents(req.signal, url.searchParams.get("visual") === "1");
     }
 
     const supported = [
@@ -2467,9 +2810,15 @@ export const server = serve({
       "POST /notify/personality",
       "POST /mute",
       "POST /mode",
+      "POST /banner",
+      "POST /feedback",
       "POST /replay",
       "GET /health",
+      "GET /events",
+      "POST /visual/:id",
       "GET /voices",
+      "GET /dashboard",
+      "GET /dashboard/config",
     ];
     if (req.method === "POST") {
       return new Response(
@@ -2485,7 +2834,7 @@ export const server = serve({
       );
     }
 
-    return new Response("Voice Server - POST to /notify, /notify/personality, /mute, or /replay; GET /health for status, GET /voices for configured personas", {
+    return new Response("Voice Server - POST to /notify, /notify/personality, /mute, /mode, /banner, /feedback, or /replay; GET /health for status, GET /events for live updates, GET /voices for configured personas, GET /dashboard for the control page", {
       headers: corsHeaders,
       status: 404
     });

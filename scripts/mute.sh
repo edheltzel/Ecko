@@ -5,8 +5,8 @@
 #   mute.sh off | toggle [tts|mic|all] | status
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=scripts/echo-port.sh
-. "$SCRIPT_DIR/echo-port.sh"
+# shellcheck source=scripts/ecko-port.sh
+. "$SCRIPT_DIR/ecko-port.sh"
 
 usage() {
   echo "Usage: $(basename "$0") on [tts|mic|all] [minutes] | until HH:MM [tts|mic|all] | off | toggle [tts|mic|all] | status" >&2
@@ -42,11 +42,12 @@ mute_str() {
 # Human status for on/off/toggle/status. `muted` is the speaker flag, so mic-only
 # stores muted=false — ON/OFF here means "any mute target is held", not that flag.
 print_mute_human() {
-  local obj muted scope until mode speaker=off microphone=off
+  local obj muted scope until resume mode speaker=off microphone=off
   obj="$(mute_object "$1")"
   muted="$(mute_bool "$obj" muted)"
   scope="$(mute_str "$obj" scope)"
   until="$(mute_str "$obj" muted_until)"
+  resume="$(mute_str "$obj" resume)"
   if [ -z "$scope" ]; then
     scope="all"
   fi
@@ -101,15 +102,20 @@ print_mute_human() {
       echo "Until: ${until}"
     fi
   fi
+  case "$resume" in
+    mic) echo "Then: back to microphone mute" ;;
+    tts) echo "Then: back to speaker mute" ;;
+    all) echo "Then: back to speaker, microphone mute" ;;
+  esac
 }
 
 
 # --- absolute mute (ATL-ECHO-SNOOZE-DASH-01) ---------------------------------
-# GNU date (-d) vs BSD/macOS date (-j -f / -v / -r). ECHO_NOW_EPOCH pins "now"
+# GNU date (-d) vs BSD/macOS date (-j -f / -v / -r). ECKO_NOW_EPOCH pins "now"
 # for tests only.
 date_is_gnu() { date --version >/dev/null 2>&1; }
 
-now_epoch() { printf '%s' "${ECHO_NOW_EPOCH:-$(date +%s)}"; }
+now_epoch() { printf '%s' "${ECKO_NOW_EPOCH:-$(date +%s)}"; }
 
 # Local calendar day for epoch + N days (calendar arithmetic, DST-safe).
 local_day() {
@@ -229,10 +235,10 @@ case "$cmd" in
 esac
 
 if [ "$print_status_only" -eq 1 ]; then
-  response="$(echo_http GET "$HEALTH_URL")" || exit 1
+  response="$(ecko_http GET "$HEALTH_URL")" || exit 1
   print_mute_human "$response"
   exit 0
 fi
 
-response="$(echo_http POST "$ECHO_BASE_URL/mute" "$body")" || exit 1
+response="$(ecko_http POST "$ECKO_BASE_URL/mute" "$body")" || exit 1
 print_mute_human "$response"
