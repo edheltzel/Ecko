@@ -126,15 +126,12 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
     return stage;
   }
   try {
-    const staged = copies.length === 0 ? [] : (() => {
-      const stage = stageBeside(dirname(copies[0]!.destination));
-      return copies.map((entry, index) => {
-        const path = assertOutsideLegacy(join(stage, String(index)));
+    const staged = copies.map((entry) => {
+          const path = assertOutsideLegacy(join(stageBeside(entry.destination), "entry"));
         cpSync(entry.source, path, { recursive: true, dereference: true, preserveTimestamps: true, filter: (source) => existsSync(source) });
         restrictDotenv(path, entry.destination);
         return { ...entry, staged: path };
       });
-    })();
     for (const entry of staged) {
       makeDirectory(dirname(entry.destination));
       if (present(entry.destination)) throw new Error(`${entry.destination} appeared during migration`);
