@@ -1008,16 +1008,36 @@ exit 0
       symlinkSync(legacyPayload, join(home, "Library/Application Support/echo/payload/current"));
       mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
       writeFileSync(join(home, "Library/LaunchAgents/com.echo.plist"), "legacy-echo");
+      writeFileSync(join(home, "Library/LaunchAgents/com.echo.menu.plist"), "legacy-menu");
+      const calls = join(root, "launchctl-calls");
+      const loaded = join(root, "echo-loaded");
+      writeFileSync(loaded, "");
       mkdirSync(bin, { recursive: true });
       writeExecutable(join(bin, "bun"), "#!/bin/bash\nexit 0\n");
       writeExecutable(join(bin, "curl"), `#!/bin/bash\ncase "$(readlink ${JSON.stringify(current)})" in */echo/payload/*) exit 0 ;; esac\nexit 7\n`);
       writeExecutable(join(bin, "lsof"), "#!/bin/bash\nexit 1\n");
-      writeExecutable(join(bin, "launchctl"), `#!/bin/bash\ncase "$1" in list) echo "111 0 com.ecko" ;; esac\nexit 0\n`);
+      writeExecutable(join(bin, "sleep"), "#!/bin/bash\nexit 0\n");
+      writeExecutable(join(bin, "launchctl"), `#!/bin/bash
+printf '%s\\n' "$*" >> ${JSON.stringify(calls)}
+case "$1" in
+  list) echo "111 0 com.ecko"; echo "113 0 com.echo.menu"; if [ -f ${JSON.stringify(loaded)} ]; then echo "112 0 com.echo"; fi ;;
+  unload) case "$2" in */com.echo.plist) rm -f ${JSON.stringify(loaded)} ;; esac ;;
+esac
+exit 0
+`);
 
       const result = await runInstall(["--adapter", "none"], { HOME: home, PATH: `${bin}:/bin:/usr/bin:/usr/sbin:/sbin` });
       expect(result.exitCode).toBe(1);
       expect(realpathSync(current)).toBe(realpathSync(legacyPayload));
       expect(result.stderr).toContain("Restored the payload that was running before this install");
+      expect(readFileSync(join(home, "Library/LaunchAgents/com.echo.plist"), "utf8")).toBe("legacy-echo");
+      expect(readFileSync(join(home, "Library/LaunchAgents/com.echo.menu.plist"), "utf8")).toBe("legacy-menu");
+      expect(readdirSync(join(home, "Library/LaunchAgents")).some(name => name.includes(".migrated-"))).toBe(false);
+      expect(existsSync(join(home, "Library/LaunchAgents/com.ecko.plist"))).toBe(false);
+      const commands = readFileSync(calls, "utf8").split("\n");
+      expect(commands).toContain(`load ${join(home, "Library/LaunchAgents/com.echo.plist")}`);
+      expect(commands).toContain(`load ${join(home, "Library/LaunchAgents/com.echo.menu.plist")}`);
+      expect(commands.at(-2)).toBe(`load ${join(home, "Library/LaunchAgents/com.echo.menu.plist")}`);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

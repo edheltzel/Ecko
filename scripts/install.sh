@@ -41,6 +41,9 @@ PAYLOAD_ROLLBACK=""
 # Legacy labels this run migrated, and where their plists were kept.
 MIGRATED_LEGACY=()
 MIGRATED_BACKUPS=()
+ECHO_LOADED=()
+ECHO_FIRST_CUTOVER=0
+if [ ! -f "$PLIST_PATH" ] && [ -f "$HOME/Library/LaunchAgents/com.echo.plist" ]; then ECHO_FIRST_CUTOVER=1; fi
 CLAUDE_SETTINGS="$(ecko_path_value PAI_SETTINGS_PATH "$HOME/.claude/settings.json")"
 CLAUDE_COMMANDS_DIR="$(ecko_path_value ECKO_CLAUDE_COMMANDS_DIR "$HOME/.claude/commands")"
 PI_SETTINGS="$(ecko_path_value PI_SETTINGS_PATH "$HOME/.pi/agent/settings.json")"
@@ -565,6 +568,7 @@ migrate_legacy_service() {
 
     local migrated=0
     if is_loaded "$legacy"; then
+      if [ "$legacy" = "com.echo" ]; then ECHO_LOADED+=("$legacy"); fi
       echo "> Unloading legacy voice service ($legacy)"
       launchctl unload "$legacy_plist" 2>/dev/null || true
       sleep 1
@@ -594,6 +598,7 @@ migrate_legacy_service() {
 migrate_legacy_menu() {
   local migrated=0
   if is_loaded "$LEGACY_MENU_LABEL"; then
+    ECHO_LOADED+=("$LEGACY_MENU_LABEL")
     echo "> Stopping legacy menu bar app ($LEGACY_MENU_LABEL)"
     launchctl bootout "gui/$UID/$LEGACY_MENU_LABEL" >/dev/null 2>&1 || launchctl unload "$LEGACY_MENU_PLIST" 2>/dev/null || true
     migrated=1
@@ -610,6 +615,22 @@ migrate_legacy_menu() {
     LEGACY_MENU_MIGRATED=1
     MIGRATED_LEGACY+=("$LEGACY_MENU_LABEL")
   fi
+}
+
+restore_echo_installation() {
+  [ "$ECHO_FIRST_CUTOVER" -eq 1 ] || return 0
+  launchctl unload "$PLIST_PATH" 2>/dev/null || true
+  rm -f "$PLIST_PATH"
+  local backup original legacy
+  for backup in ${MIGRATED_BACKUPS[@]+"${MIGRATED_BACKUPS[@]}"}; do
+    original="${backup%.migrated-*}"
+    case "$original" in
+      "$HOME/Library/LaunchAgents/com.echo.plist"|"$LEGACY_MENU_PLIST") mv "$backup" "$original" ;;
+    esac
+  done
+  for legacy in ${ECHO_LOADED[@]+"${ECHO_LOADED[@]}"}; do
+    launchctl load "$HOME/Library/LaunchAgents/${legacy}.plist" 2>/dev/null || echo "WARN: could not restore $legacy" >&2
+  done
 }
 
 # After com.ecko answers /health: re-point a command line tool link that resolves
@@ -1121,6 +1142,7 @@ migrate_legacy_service
 migrate_legacy_menu
 if ! reload_core_service; then
   rollback_payload
+  restore_echo_installation
   exit 1
 fi
 discard_rollback_copy
