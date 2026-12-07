@@ -58,19 +58,23 @@ host adapters, and the Whisper setup are described in `docs/dependencies.md`.
 ## Install from npm
 
 ```bash
-npx agent-echo install --adapter none    # or --adapter claudecode, codex, empryo, ...
+npx ecko-cli install --adapter none    # or --adapter claudecode, codex, empryo, ...
 ```
 
-npx runs the package from a temporary cache, so `agent-echo install` first copies Ecko to
+npx runs the package from a temporary cache, so `ecko-cli install` first copies Ecko to
 `~/Library/Application Support/ecko/source` and installs from that copy. Host adapters
 register paths into it, which keeps them working after the npx cache is cleared. Every other
-command runs that installed copy: `npx agent-echo doctor`, `npx agent-echo status`,
-`npx agent-echo mute on`. Upgrade with `npx agent-echo@latest update`. `npx agent-echo where`
-prints the installed source directory. `agent-echo uninstall` removes the daemon and its
+command runs that installed copy: `npx ecko-cli doctor`, `npx ecko-cli status`,
+`npx ecko-cli mute on`. Upgrade with `npx ecko-cli@latest update`. `npx ecko-cli where`
+prints the installed source directory. `ecko-cli uninstall` removes the daemon and its
 payload but keeps the source directory, because adapter registrations still point into it.
 
 Bun is still required; the installer stops with an install hint when it is missing. The rest of
-this page shows `cli/ecko` from a clone. Under npm, use `npx agent-echo` in its place.
+this page shows `cli/ecko` from a clone. Under npm, use `npx ecko-cli` in its place.
+
+From 1.0.3 the package is `ecko-cli`; `agent-echo` remains a command alias, alongside `ecko`.
+Existing installations upgrade with `npx ecko-cli@latest update`; the source directory stays
+unchanged, and launchers using the old `cli/agent-echo` path keep working.
 
 ## Install core only
 

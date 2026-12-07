@@ -14,17 +14,17 @@ Service identity:
 - Plist: `~/Library/LaunchAgents/com.ecko.plist`
 - Log: `~/Library/Logs/ecko.log`
 
-Installed with npm? Run `npx agent-echo <command>` wherever this page says `cli/ecko <command>`;
+Installed with npm? Run `npx ecko-cli <command>` wherever this page says `cli/ecko <command>`;
 it needs no clone and no repo root. From a clone, run `cli/ecko …` from the repo root. Start,
 stop, and restart are scripts, not `cli/ecko` commands; under npm run them from the installed
-copy, for example `bash "$(npx agent-echo where)/scripts/restart.sh"`.
+copy, for example `bash "$(npx ecko-cli where)/scripts/restart.sh"`.
 
 ## Update
 
 Installed with npm, one command fetches the newest release, re-stages the daemon, and reloads it:
 
 ```bash
-npx agent-echo@latest update
+npx ecko-cli@latest update
 ```
 
 Your settings in `~/.config/ecko/config.json` are preserved. For a failed reload, see the

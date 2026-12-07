@@ -1,6 +1,6 @@
 {
-  "name": "agent-echo",
-  "version": "1.0.2",
+  "name": "ecko-cli",
+  "version": "1.0.3",
   "description": "Local voice daemon that speaks coding-agent notifications on macOS",
   "type": "module",
   "repository": {
@@ -11,8 +11,9 @@
   "bugs": "https://github.com/edheltzel/Ecko/issues",
   "keywords": ["voice", "tts", "notifications", "coding-agent", "claude-code", "codex", "empryo"],
   "bin": {
-    "agent-echo": "cli/agent-echo",
-    "ecko": "cli/agent-echo"
+    "ecko-cli": "cli/ecko-cli",
+    "agent-echo": "cli/ecko-cli",
+    "ecko": "cli/ecko-cli"
   },
   "files": [
     "cli/",
