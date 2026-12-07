@@ -685,7 +685,7 @@ retire_legacy_support() {
         link="${link%% -> *}"
         case "$dest" in
           "$LEGACY_SUPPORT_DIR"/*)
-            bash "$SCRIPT_DIR/cli-shim.sh" install --prefix "$(dirname "$link")" --target "$REPO_ROOT/cli/ecko-cli" \
+            bash "$SCRIPT_DIR/cli-shim.sh" install --prefix "$(dirname "$link")" --target "$REPO_ROOT/cli/agent-echo" \
               || echo "WARN: could not re-point $link; run: cli/ecko cli install" >&2
             ;;
         esac
