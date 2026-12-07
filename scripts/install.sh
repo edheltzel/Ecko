@@ -622,8 +622,12 @@ migrate_legacy_menu() {
 restore_echo_installation() {
   [ "$ECHO_FIRST_CUTOVER" -eq 1 ] || return 0
   launchctl bootout "gui/$UID/$SERVICE_NAME" >/dev/null 2>&1 || launchctl unload "$PLIST_PATH" 2>/dev/null || true
-  rm -f "$PLIST_PATH"
   local backup original legacy jobs
+  if ! rm -f "$PLIST_PATH" || [ -e "$PLIST_PATH" ]; then
+    echo "ROLLBACK INCOMPLETE: could not remove $PLIST_PATH. Echo jobs were not reloaded." >&2
+    printf 'Recovery: rm -f %q, then reinstall Echo or rerun this installer\n' "$PLIST_PATH" >&2
+    return 1
+  fi
   for backup in ${MIGRATED_BACKUPS[@]+"${MIGRATED_BACKUPS[@]}"}; do
     original="${backup%.migrated-*}"
     case "$original" in

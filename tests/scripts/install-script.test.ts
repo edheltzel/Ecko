@@ -996,6 +996,65 @@ exit 0
     }
   }, INSTALL_TIMEOUT_MS);
 
+  test("a failed first cutover that cannot remove the Ecko plist does not reload Echo", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ecko-install-echo-rollback-rm-"));
+    try {
+      const home = join(root, "home");
+      const bin = join(root, "bin");
+      const legacyPayload = join(home, "Library/Application Support/echo/payload/versions/0.13.3");
+      const current = join(home, "Library/Application Support/ecko/payload/current");
+      mkdirSync(join(legacyPayload, "core"), { recursive: true });
+      writeFileSync(join(legacyPayload, "core/server.ts"), "");
+      symlinkSync(legacyPayload, join(home, "Library/Application Support/echo/payload/current"));
+      mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
+      writeFileSync(join(home, "Library/LaunchAgents/com.echo.plist"), "legacy-echo");
+      writeFileSync(join(home, "Library/LaunchAgents/com.echo.menu.plist"), "legacy-menu");
+      const calls = join(root, "launchctl-calls");
+      const loaded = join(root, "echo-loaded");
+      const eckoLoaded = join(root, "ecko-loaded");
+      const menuLoaded = join(root, "menu-loaded");
+      writeFileSync(loaded, "");
+      writeFileSync(menuLoaded, "");
+      mkdirSync(bin, { recursive: true });
+      writeExecutable(join(bin, "bun"), "#!/bin/bash\nexit 0\n");
+      writeExecutable(join(bin, "curl"), `#!/bin/bash\ncase "$(readlink ${JSON.stringify(current)})" in */echo/payload/*) exit 0 ;; esac\nexit 7\n`);
+      writeExecutable(join(bin, "lsof"), "#!/bin/bash\nexit 1\n");
+      writeExecutable(join(bin, "sleep"), "#!/bin/bash\nexit 0\n");
+      writeExecutable(join(bin, "rm"), `#!/bin/bash\nfor arg in "$@"; do case "$arg" in */com.ecko.plist) exit 1 ;; esac; done\nexec /bin/rm "$@"\n`);
+      writeExecutable(join(bin, "launchctl"), `#!/bin/bash
+printf '%s\\n' "$*" >> ${JSON.stringify(calls)}
+case "$1" in
+  list)
+    [ ! -f ${JSON.stringify(eckoLoaded)} ] || echo "111 0 com.ecko"
+    [ ! -f ${JSON.stringify(menuLoaded)} ] || echo "113 0 com.echo.menu"
+    [ ! -f ${JSON.stringify(loaded)} ] || echo "112 0 com.echo" ;;
+  load) case "$2" in
+    */com.ecko.plist) touch ${JSON.stringify(eckoLoaded)} ;;
+    */com.echo.plist) touch ${JSON.stringify(loaded)} ;;
+    */com.echo.menu.plist) touch ${JSON.stringify(menuLoaded)} ;;
+  esac ;;
+  unload) case "$2" in
+    */com.ecko.plist) rm -f ${JSON.stringify(eckoLoaded)} ;;
+    */com.echo.plist) rm -f ${JSON.stringify(loaded)} ;;
+  esac ;;
+  bootout) case "$2" in
+    */com.ecko) rm -f ${JSON.stringify(eckoLoaded)} ;;
+    */com.echo.menu) rm -f ${JSON.stringify(menuLoaded)} ;;
+  esac ;;
+esac
+exit 0
+`);
+
+      const result = await runInstall(["--adapter", "none"], { HOME: home, PATH: `${bin}:/bin:/usr/bin:/usr/sbin:/sbin` });
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("ROLLBACK INCOMPLETE");
+      expect(existsSync(loaded)).toBe(false);
+      expect(existsSync(menuLoaded)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, INSTALL_TIMEOUT_MS);
+
   test("a failed first cutover rolls com.ecko back onto the Echo payload", async () => {
     const root = mkdtempSync(join(tmpdir(), "ecko-install-echo-rollback-"));
     try {
