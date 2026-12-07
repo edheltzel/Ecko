@@ -289,7 +289,7 @@ describe("ecko status", () => {
   test("renders health and source metadata with Bun and no Python, using only GET /health", async () => {
     await withStatusFixture(async ({ home, root, write, run }) => {
       const sourcePackage = join(home, "Library/Application Support/ecko/source/package.json");
-      const contents = JSON.stringify({ name: "agent-echo", version: "9.8.7" });
+      const contents = JSON.stringify({ name: "ecko-cli", version: "9.8.7" });
       write(sourcePackage, contents);
       const r = await run();
       expect(r.exitCode).toBe(0);
@@ -302,7 +302,7 @@ describe("ecko status", () => {
       expect(r.stdout).toMatch(/edgetts\s+ok/);
       expect(r.stdout).toMatch(/kokoro\s+unhealthy/);
       expect(r.stdout).toMatch(/elevenlabs\s+off/);
-      expect(r.stdout).toMatch(/Source\s+agent-echo 9\.8\.7/);
+      expect(r.stdout).toMatch(/Source\s+ecko-cli 9\.8\.7/);
       expect(r.stdout).toMatch(/Config\s+valid\s+ignored: UNKNOWN_SETTING\s+retired: ECHO_VOICE_SAY_NAME/);
       expect(r.stdout).not.toContain("replay");
       expect(readFileSync(sourcePackage, "utf8")).toBe(contents);
@@ -409,7 +409,7 @@ describe("ecko status", () => {
   test("keeps local registrations and install data visible offline", async () => {
     await withStatusFixture(async ({ home, write, run }) => {
       write(join(home, ".pi/agent/settings.json"), '{"packages":["/Echo/adapters/pi"]}');
-      write(join(home, "Library/Application Support/ecko/source/package.json"), '{"name":"agent-echo","version":"9.8.7"}');
+      write(join(home, "Library/Application Support/ecko/source/package.json"), '{"name":"ecko-cli","version":"9.8.7"}');
       const r = await run();
       expect(r.exitCode).toBe(0);
       expect(r.stdout).toContain("not running");
@@ -421,7 +421,7 @@ describe("ecko status", () => {
       expect(r.stdout).toMatch(/Providers\n\s+unavailable/);
       expect(r.stdout).toMatch(/Pi\s+registered\s/);
       expect(r.stdout).toMatch(/MCP\s+not registered/);
-      expect(r.stdout).toMatch(/Source\s+agent-echo 9\.8\.7/);
+      expect(r.stdout).toMatch(/Source\s+ecko-cli 9\.8\.7/);
       expect(r.stdout).toMatch(/Config\s+unavailable/);
       expect(r.stdout).toContain("ecko install --adapter none");
       expect(r.stdout).not.toContain("ecko start");
@@ -430,7 +430,7 @@ describe("ecko status", () => {
 
   test("reports unavailable parsing honestly when Bun is absent", async () => {
     await withStatusFixture(async ({ home, write, run }) => {
-      write(join(home, "Library/Application Support/ecko/source/package.json"), '{"name":"agent-echo","version":"9.8.7"}');
+      write(join(home, "Library/Application Support/ecko/source/package.json"), '{"name":"ecko-cli","version":"9.8.7"}');
       write(join(home, ".jcode/config.toml"), '[hooks]\nturn_end = "/Echo/adapters/jcode/hook.ts"\n');
       const r = await run();
       expect(r.exitCode).toBe(1);

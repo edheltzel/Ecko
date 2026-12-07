@@ -54,7 +54,7 @@ function isLink(path: string) {
 }
 
 describe("scripts/cli-shim.sh", () => {
-  test("install links the command into the prefix, pointing at the repo's agent-echo", async () => {
+  test("install links the command into the prefix, pointing at the repo's agent-echo launcher", async () => {
     const { prefix, env } = setup();
     const result = await run(SCRIPT, ["install", "--prefix", prefix], env);
     expect(result.exitCode).toBe(0);

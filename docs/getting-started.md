@@ -39,7 +39,7 @@ The built-in macOS `say` voice can speak your first notification. Edge TTS is op
 ## Step 1: Install Ecko
 
 ```bash
-npx agent-echo install --adapter none
+npx ecko-cli install --adapter none
 ```
 
 This copies Ecko to `~/Library/Application Support/ecko/source`, registers the LaunchAgent `com.ecko` and starts it. The output should end with:
@@ -55,7 +55,7 @@ For installation from a clone, see [How to install Ecko](install-human.md#instal
 Optional: add the menu bar icon, which switches banners, sound and snooze with one click:
 
 ```bash
-npx agent-echo menubar install
+npx ecko-cli menubar install
 ```
 
 It needs Xcode's command line tools (`xcode-select --install`) to build. See [Mute, snooze, and the dashboard](mute-dashboard.md).
@@ -75,7 +75,7 @@ You should see JSON that starts like this:
 Then run the full check:
 
 ```bash
-npx agent-echo doctor
+npx ecko-cli doctor
 ```
 
 It ends with `Result: READY` when the required checks pass. If Edge TTS is unavailable, `doctor` may warn about it while macOS `say` still covers speech.
@@ -123,15 +123,15 @@ With Edge TTS available, Kai uses a different voice from step 3. The macOS fallb
 | No sound, but curl returned `"status":"accepted"` | Output device or volume, or every provider failed | Check the output device and volume. Run check 3 below: if the last line has `"success":false`, the `attempts` array names the provider that failed. |
 | You hear the macOS "Daniel" voice | Ecko used the built-in `say` voice because Edge TTS was unavailable or disabled | You can continue with this voice. To use Edge voices, follow [Installing optional providers](dependencies.md#installing-optional-providers), then repeat step 3. |
 | Wrong voice on the smoke | Omitting `voice_id` uses the `identity` voice in `voices.json`, edge `en-GB-RyanNeural` (a British male). That is not a fallback. If check 3 shows `"resolution":"fallback"` and `en-US-AvaNeural`, that is the edge provider `defaultVoice`. | Check 3 should show `"resolution":"identity-default"` and `"voice":"en-GB-RyanNeural"`. To change the identity voice, see [voices.md](voices.md). |
-| Daemon not running | The LaunchAgent is not loaded | Run `npx agent-echo status`. If it says `not running`, rerun `npx agent-echo install --adapter none`. |
-| Installer says port 3246 is occupied | Another process holds the port without answering Ecko's `/health` | Run `npx agent-echo doctor`. It names each degraded check and the fix. Ecko never kills the port owner. |
+| Daemon not running | The LaunchAgent is not loaded | Run `npx ecko-cli status`. If it says `not running`, rerun `npx ecko-cli install --adapter none`. |
+| Installer says port 3246 is occupied | Another process holds the port without answering Ecko's `/health` | Run `npx ecko-cli doctor`. It names each degraded check and the fix. Ecko never kills the port owner. |
 
 Diagnostic commands, in order:
 
 1. Confirm the daemon is running:
 
    ```bash
-   npx agent-echo status
+   npx ecko-cli status
    ```
 
    You should see `running on :3246` in the `Daemon` row with a `loaded` marker. See [Status](operations.md#status) for the dashboard fields and offline behavior.
@@ -155,14 +155,14 @@ Diagnostic commands, in order:
 Ecko is optional. If someone is in the room:
 
 ```bash
-npx agent-echo mute on
+npx ecko-cli mute on
 ```
 
 You should see `Mute: ON` and `Targets: speaker, microphone`. Send the same "Hello from Ecko"
 request again. You should still get `"status":"accepted"`, and you should hear nothing. Then:
 
 ```bash
-npx agent-echo mute off
+npx ecko-cli mute off
 ```
 
 That prints `Mute: OFF`. Mute is machine-wide. It does not stop Oh My Pi live chat. Layers and
@@ -173,7 +173,7 @@ states: [What Ecko does](what-ecko-does.md).
 One command fetches the newest release and reloads the service:
 
 ```bash
-npx agent-echo@latest update
+npx ecko-cli@latest update
 ```
 
 See [Update](operations.md#update) for settings preservation and recovery details.
@@ -181,7 +181,7 @@ See [Update](operations.md#update) for settings preservation and recovery detail
 ## Uninstall
 
 ```bash
-npx agent-echo uninstall
+npx ecko-cli uninstall
 ```
 
 This removes the LaunchAgent and the staged daemon payload. It keeps your logs and config. Add `--check` to preview. Adapter registrations survive it; see [Uninstall](install-human.md#uninstall).
@@ -192,7 +192,7 @@ You installed Ecko as a self-starting macOS service, confirmed `/health`, heard 
 
 ## Next steps
 
-**Recommended next: wire your agent so it speaks on its own.** For Claude Code run `npx agent-echo install --adapter claudecode`. Use `codex`, `pi` or `empryo` in place of `claudecode` for those hosts. All hosts: [How to install Ecko](install-human.md).
+**Recommended next: wire your agent so it speaks on its own.** For Claude Code run `npx ecko-cli install --adapter claudecode`. Use `codex`, `pi` or `empryo` in place of `claudecode` for those hosts. All hosts: [How to install Ecko](install-human.md).
 
 More:
 

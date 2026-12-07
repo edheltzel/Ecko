@@ -25,8 +25,8 @@ Generated view of [todo.txt](todo.txt) (open tasks) and [done.txt](done.txt) (ar
 - [ ] SEO: longer intent-rich docs titles (Adapters, HTTP API, Operations) +echo @site
 - [ ] SEO: landing FAQ and supported-agents section +echo @site
 - [ ] Try the Echo menu bar app by hand: cli/echo update, cli/echo menubar install, click each switch and Turn Echo off/on +echo due:2026-12-05
-- [ ] Ed picks the Echo command line tool name (default agent-echo; change NAME in scripts/cli-shim.sh) +echo **Waiting:** Ed decision
-- [ ] Rename the npm package agent-echo to an Ecko name: check availability, deprecate agent-echo with a pointer, update the npm trusted publisher to edheltzel/Ecko +echo
+- [x] Ed picked ecko-cli for the npm package; keep ecko and agent-echo command aliases +echo
+- [ ] Publish ecko-cli 1.0.3, then configure its trusted publisher for edheltzel/Ecko and deprecate agent-echo with a pointer +echo **Waiting:** first publish
 - [ ] Point the Cloudflare Pages custom domain at ecko.edheltzel.codes and 301 echo.edheltzel.codes +echo
 - [ ] Rename the GitHub repo to edheltzel/Ecko and update the remote +echo
 - [ ] Migrate the live install to Ecko (com.ecko LaunchAgents, ~/.config/ecko) on Ed's go +echo
