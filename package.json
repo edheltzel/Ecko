@@ -1,6 +1,6 @@
 {
   "name": "agent-echo",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Local voice daemon that speaks coding-agent notifications on macOS",
   "type": "module",
   "repository": {

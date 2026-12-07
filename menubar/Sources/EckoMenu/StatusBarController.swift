@@ -9,6 +9,7 @@ final class StatusBarController: NSObject {
     private lazy var panel = EckoPanel(model: model)
     private var outsideClicks: Any?
     private var spaceChanges: NSObjectProtocol?
+    private var renderedSymbol: String?
 
     override init() {
         super.init()
@@ -32,6 +33,7 @@ final class StatusBarController: NSObject {
         if panel.isVisible { return }
         guard let button = statusItem.button, let window = button.window else { return }
         model.opened()
+        renderIcon()
         panel.show(below: window.convertToScreen(button.convert(button.bounds, to: nil)))
         button.highlight(true)
         outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
@@ -50,17 +52,25 @@ final class StatusBarController: NSObject {
         if let spaceChanges { NSWorkspace.shared.notificationCenter.removeObserver(spaceChanges) }
         outsideClicks = nil
         spaceChanges = nil
+        renderIcon()
     }
 
     private func renderIcon() {
+        guard let button = statusItem.button else { return }
         let presented = model.presentation
         let quiet = presented.iconQuiet
-        let image = NSImage(systemSymbolName: model.iconStyle.symbol(quiet: quiet), accessibilityDescription: "Ecko")
-        image?.isTemplate = true
-        statusItem.button?.image = image
-        statusItem.button?.appearsDisabled = quiet && model.dimWhenQuiet
-        statusItem.button?.toolTip = presented.tooltip
-        statusItem.button?.setAccessibilityValue(presented.status.text)
+        let symbol = model.iconStyle.symbol(quiet: quiet)
+        if symbol != renderedSymbol {
+            renderedSymbol = symbol
+            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Ecko")
+            image?.isTemplate = true
+            button.image = image
+        }
+        let dimmed = quiet && model.dimWhenQuiet
+        if button.appearsDisabled != dimmed { button.appearsDisabled = dimmed }
+        let tooltip = panel.isVisible ? nil : presented.tooltip
+        if button.toolTip != tooltip { button.toolTip = tooltip }
+        button.setAccessibilityValue(presented.status.text)
     }
 }
 
