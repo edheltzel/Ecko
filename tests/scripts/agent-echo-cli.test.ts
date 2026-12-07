@@ -94,6 +94,18 @@ describe("agent-echo npm package", () => {
     expect(run(bin, ["where"], env).stdout.trim()).toBe(sourceHome);
   });
 
+  test("stage from a git checkout leaves git metadata and worktrees behind", () => {
+    const checkout = join(scratch, "checkout");
+    cpSync(packageRoot, checkout, { recursive: true });
+    writeFileSync(join(checkout, ".git"), "gitdir: /nowhere/.git/worktrees/v1\n");
+    mkdirSync(join(checkout, ".worktrees/other"), { recursive: true });
+    const sourceHome = join(scratch, "from-checkout", "source");
+    expect(run(join(checkout, "cli/agent-echo"), ["stage"], { ECKO_SOURCE_HOME: sourceHome }).status).toBe(0);
+    expect(existsSync(join(sourceHome, "cli/ecko"))).toBe(true);
+    expect(existsSync(join(sourceHome, ".git"))).toBe(false);
+    expect(existsSync(join(sourceHome, ".worktrees"))).toBe(false);
+  });
+
   test("a staged tree links the workspace without a lockfile", () => {
     const sourceHome = join(scratch, "linked", "source");
     expect(run(join(packageRoot, "cli/agent-echo"), ["stage"], { ECKO_SOURCE_HOME: sourceHome }).status).toBe(0);
