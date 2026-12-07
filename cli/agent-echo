@@ -19,7 +19,8 @@ resolve_self() {
 }
 
 PACKAGE_ROOT="$(resolve_self "${BASH_SOURCE[0]}")"
-SOURCE_HOME="${ECKO_SOURCE_HOME:-$HOME/Library/Application Support/ecko/source}"
+SOURCE_HOME="${ECKO_SOURCE_HOME-${ECHO_SOURCE_HOME-}}"
+SOURCE_HOME="${SOURCE_HOME:-$HOME/Library/Application Support/ecko/source}"
 VERSION="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$PACKAGE_ROOT/package.json" | head -1)"
 
 usage() {
