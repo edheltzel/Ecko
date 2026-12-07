@@ -310,8 +310,16 @@ function removeMigrationPath(path: string) {
 function collectLegacyFileTargets() {
   const visited = new Set<string>();
   function visit(path: string) {
+    if (!existsSync(path)) {
+      try {
+        legacyFileTargets.add(resolveMigrationPath(path));
+      } catch (error) {
+        if (!(error instanceof LegacyDestinationError)) throw error;
+      }
+      return;
+    }
     const target = resolveMigrationPath(path);
-    if (!existsSync(path) || !statSync(path).isDirectory()) {
+    if (!statSync(path).isDirectory()) {
       legacyFileTargets.add(target);
       if (existsSync(path)) legacyFileIdentities.add(filesystemIdentity(path));
       return;

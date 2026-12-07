@@ -467,5 +467,12 @@ test("shared sounds directory identity skips recursion and completes the upgrade
   expect(readFileSync(sound, "utf8")).toBe("scratch audio");
 });
 
-
-
+test("a dangling Echo link with a missing parent before '..' does not stop the upgrade", () => {
+  const f = fixture();
+  put(join(f.legacy, "config.json"), '{"ECHO_DEFAULT_TITLE":"Kept"}');
+  mkdirSync(join(f.legacy, "sounds"), { recursive: true });
+  symlinkSync("missing/../done.wav", join(f.legacy, "sounds/done.wav"));
+  const result = f.run(false);
+  expect(result.code).toBe(0);
+  expect(JSON.parse(readFileSync(join(f.current, "config.json"), "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Kept" });
+});
