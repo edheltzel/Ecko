@@ -451,4 +451,21 @@ test("legacy file identity refuses case aliases and hard-linked external profile
   }
 });
 
+test("shared sounds directory identity skips recursion and completes the upgrade", () => {
+  const f = fixture();
+  const sound = join(f.legacy, "sounds/done.wav");
+  put(sound, "scratch audio");
+  put(join(f.legacy, "config.json"), '{"ECHO_DEFAULT_TITLE":"Migrated"}');
+  mkdirSync(f.current, { recursive: true });
+  const sounds = join(f.current, "sounds");
+  symlinkSync(join(f.legacy, "sounds"), sounds);
+  const result = f.run();
+  expect(result.code).toBe(0);
+  expect(result.output).not.toContain("Refusing config migration");
+  expect(JSON.parse(readFileSync(join(f.current, "config.json"), "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Migrated" });
+  expect(lstatSync(sounds).isSymbolicLink()).toBe(true);
+  expect(readFileSync(sound, "utf8")).toBe("scratch audio");
+});
+
+
 

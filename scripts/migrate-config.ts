@@ -187,6 +187,7 @@ function migrate() {
     if (!existsSync(source)) return;
     if (present(destination)) {
       if (existsSync(destination) && statSync(source).isDirectory() && statSync(destination).isDirectory()) {
+        if (filesystemIdentity(source) === filesystemIdentity(destination)) return;
         assertOutsideLegacy(destination);
         for (const name of readdirSync(source)) planCopy(join(source, name), join(destination, name));
       }
