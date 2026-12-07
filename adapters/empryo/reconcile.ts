@@ -25,6 +25,7 @@ import {
 } from "@ecko/shared/owned-symlink.ts";
 import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations, skillRemovalPlans } from "@ecko/shared/extension.ts";
 import { registrationCommandPath } from "@ecko/shared/registration-removal.ts";
+import { eckoEnvValue } from "@ecko/shared/ecko-env.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -50,7 +51,7 @@ function shellQuote(path: string): string {
 }
 
 function hooksFilePath(): string {
-  const override = process.env.ECKO_EMPRYO_HOOKS_FILE?.trim();
+  const override = eckoEnvValue(process.env, "ECKO_EMPRYO_HOOKS_FILE")?.trim();
   const path = override || join(homedir(), ".empryo", "hooks.json");
   try {
     return realpathSync(path);
@@ -61,9 +62,9 @@ function hooksFilePath(): string {
 
 // Beside the hooks file, so a test that only sets ECKO_EMPRYO_HOOKS_FILE never writes to the real ~/.empryo.
 function skillsDir(): string {
-  const override = process.env.ECKO_EMPRYO_SKILLS_DIR?.trim();
+  const override = eckoEnvValue(process.env, "ECKO_EMPRYO_SKILLS_DIR")?.trim();
   if (override) return override;
-  const hooks = process.env.ECKO_EMPRYO_HOOKS_FILE?.trim();
+  const hooks = eckoEnvValue(process.env, "ECKO_EMPRYO_HOOKS_FILE")?.trim();
   return hooks ? join(dirname(hooks), "skills") : join(homedir(), ".empryo", "skills");
 }
 

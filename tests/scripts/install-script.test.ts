@@ -940,7 +940,7 @@ exit 0
       mkdirSync(built, { recursive: true });
       writeExecutable(join(built, "EckoMenu"), "#!/bin/bash\nexit 0\n");
 
-      writeExecutable(join(bin, "bun"), "#!/bin/bash\nexit 0\n");
+      writeExecutable(join(bin, "bun"), `#!/bin/bash\ncase "$*" in *scripts/migrate-config.ts*) exec ${JSON.stringify(process.execPath)} "$@" ;; esac\nexit 0\n`);
       writeExecutable(join(bin, "curl"), "#!/bin/bash\nexit 0\n");
       writeExecutable(join(bin, "codesign"), "#!/bin/bash\nexit 0\n");
       writeExecutable(join(bin, "swift"), `#!/bin/bash\ncase "$*" in *--show-bin-path*) echo ${JSON.stringify(built)} ;; esac\nexit 0\n`);
@@ -977,7 +977,8 @@ exit 0
       expect(agents.some((name) => name.startsWith("com.echo.plist.migrated-"))).toBe(true);
       expect(agents.some((name) => name.startsWith("com.echo.menu.plist.migrated-"))).toBe(true);
 
-      expect(readFileSync(join(home, ".config/ecko/config.json"), "utf8")).toBe(config);
+      expect(JSON.parse(readFileSync(join(home, ".config/ecko/config.json"), "utf8"))).toEqual({ ECKO_VOICE_TITLE: "Kept", VOICES_PATH: voicesPath });
+      expect(readFileSync(join(home, ".config/ecko/config.json.bak"), "utf8")).toBe(config);
       expect(existsSync(join(home, ".config/echo/config.json"))).toBe(true);
 
       expect(readFileSync(join(newSupport, "mute.json"), "utf8")).toBe('{"muted":true}');

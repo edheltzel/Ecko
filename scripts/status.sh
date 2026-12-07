@@ -29,7 +29,7 @@ row() {
 
 # --- daemon ---------------------------------------------------------------
 SERVICE_NAME="com.ecko"
-SOURCE_HOME="${ECKO_SOURCE_HOME:-$HOME/Library/Application Support/ecko/source}"
+SOURCE_HOME="$(ecko_env_value ECKO_SOURCE_HOME "$HOME/Library/Application Support/ecko/source")"
 
 loaded="not loaded"
 if launchctl list 2>/dev/null | grep -E "[[:space:]]${SERVICE_NAME//./\\.}$" >/dev/null 2>&1; then
@@ -139,23 +139,46 @@ harness() {
   else row "$1" "$(dim "not registered")"; fi
 }
 
-claude_settings="${PAI_SETTINGS_PATH:-$HOME/.claude/settings.json}"
-pi_settings="${PI_SETTINGS_PATH:-$HOME/.pi/agent/settings.json}"
-omp_ext="${OMP_EXTENSIONS_DIR:-$HOME/.omp/agent/extensions}"
-jcode_config="${JCODE_CONFIG_PATH:-${JCODE_HOME:-$HOME/.jcode}/config.toml}"
-grok_hooks="${ECKO_GROK_HOOKS_DIR:-${GROK_HOME:-$HOME/.grok}/hooks}"
-opencode_plugins="${ECKO_OPENCODE_PLUGINS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins}"
-empryo_hooks="${ECKO_EMPRYO_HOOKS_FILE:-$HOME/.empryo/hooks.json}"
-if [ -n "${ECKO_CODEX_HOOKS_FILE:-}" ]; then
-  codex_hooks="$ECKO_CODEX_HOOKS_FILE"
-elif [ -f "$PWD/.codex/hooks.json" ]; then
-  codex_hooks="$PWD/.codex/hooks.json"
-else
-  codex_hooks="${CODEX_HOME:-$HOME/.codex}/hooks.json"
+claude_settings="$(ecko_path_value PAI_SETTINGS_PATH "$HOME/.claude/settings.json")"
+pi_settings="$(ecko_path_value PI_SETTINGS_PATH "$HOME/.pi/agent/settings.json")"
+omp_ext="$(ecko_path_value OMP_EXTENSIONS_DIR "$HOME/.omp/agent/extensions")"
+jcode_config="$(ecko_path_value JCODE_CONFIG_PATH "$(ecko_path_value JCODE_HOME "$HOME/.jcode")/config.toml")"
+grok_hooks="$(ecko_path_value ECKO_GROK_HOOKS_DIR "$(ecko_path_value GROK_HOME "$HOME/.grok")/hooks")"
+opencode_plugins="$(ecko_path_value ECKO_OPENCODE_PLUGINS_DIR "$(ecko_path_value XDG_CONFIG_HOME "$HOME/.config")/opencode/plugins")"
+empryo_hooks="$(ecko_path_value ECKO_EMPRYO_HOOKS_FILE "$HOME/.empryo/hooks.json")"
+codex_hooks="$(ecko_path_value ECKO_CODEX_HOOKS_FILE)"
+if [ -z "$codex_hooks" ]; then
+  if [ -f "$PWD/.codex/hooks.json" ]; then
+    codex_hooks="$PWD/.codex/hooks.json"
+  else
+    codex_hooks="$(ecko_path_value CODEX_HOME "$HOME/.codex")/hooks.json"
+  fi
 fi
-mcp_config="${ECKO_MCP_CONFIG_PATH:-$HOME/.claude.json}"
+mcp_config="$(ecko_path_value ECKO_MCP_CONFIG_PATH "$HOME/.claude.json")"
+opencode_dir="$(ecko_path_value XDG_CONFIG_HOME "$HOME/.config")/opencode"
+
+opencode_registered() {
+  local config entry commands
+  commands="$(ecko_path_value ECKO_OPENCODE_COMMANDS_DIR "$opencode_dir/commands")"
+  for entry in "$opencode_plugins"/ec[kh]o-voice.ts "$commands"/ec[kh]o-mute.md "$commands"/ec[kh]o-mode.md; do
+    [ -L "$entry" ] && return 0
+  done
+  for config in "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/config.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/opencode.json")" "$(ecko_path_value ECKO_OPENCODE_CONFIG "$opencode_dir/opencode.jsonc")"; do
+    [ -f "$config" ] && grep -qE 'adapters/opencode/plugin\.ts"' "$config" && return 0
+  done
+  return 1
+}
 
 reg() { [ -f "$1" ] && grep -qE "$2" "$1"; }
+
+grok_registered() {
+  local hook
+  for hook in "$grok_hooks/ecko-voice.json" "$grok_hooks/echo-voice.json"; do
+    if [ -L "$hook" ] && [ ! -e "$hook" ]; then return 0; fi
+    reg "$hook" 'adapters/grok/hook\.ts' && return 0
+  done
+  return 1
+}
 
 jcode_registered=0
 if [ -f "$jcode_config" ]; then
@@ -173,11 +196,11 @@ fi
 
 harness "Claude"  "$(reg "$claude_settings" '"[^"]*/adapters/claudecode/hooks/[^/"]+\.hook\.ts"' && echo 1 || echo 0)" "$claude_settings"
 harness "Pi"      "$(reg "$pi_settings" '"([^":]*/)?adapters/pi/?"' && echo 1 || echo 0)" "$pi_settings"
-harness "omp"     "$([ -L "$omp_ext/ecko-voice" ] && echo 1 || echo 0)" "$omp_ext"
+harness "omp"     "$(if [ -L "$omp_ext/ecko-voice" ] || [ -L "$omp_ext/echo-voice" ]; then echo 1; else echo 0; fi)" "$omp_ext"
 harness "Jcode"   "$jcode_registered" "$jcode_config"
-harness "Grok"    "$(reg "$grok_hooks/ecko-voice.json" 'adapters/grok/hook\.ts' && echo 1 || echo 0)" "$grok_hooks"
+harness "Grok"    "$(grok_registered && echo 1 || echo 0)" "$grok_hooks"
 harness "Codex"   "$(reg "$codex_hooks" 'adapters/codex/hook\.ts' && echo 1 || echo 0)" "$codex_hooks"
-harness "OpenCode" "$([ -L "$opencode_plugins/ecko-voice.ts" ] && echo 1 || echo 0)" "$opencode_plugins"
+harness "OpenCode" "$(opencode_registered && echo 1 || echo 0)" "$opencode_plugins"
 harness "Empryo"  "$(reg "$empryo_hooks" 'adapters/empryo/hook\.ts' && echo 1 || echo 0)" "$empryo_hooks"
 harness "MCP"     "$(reg "$mcp_config" '"[^"]*/adapters/mcp/server\.ts"' && echo 1 || echo 0)" "$mcp_config"
 

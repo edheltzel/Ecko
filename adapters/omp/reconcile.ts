@@ -28,7 +28,7 @@ import { removeRegistrations } from "@ecko/shared/extension.ts";
 import { planLegacySymlinkPrune } from "@ecko/shared/owned-symlink.ts";
 
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
-const EXTENSIONS_DIR = process.env.OMP_EXTENSIONS_DIR || join(homedir(), ".omp/agent/extensions");
+const EXTENSIONS_DIR = process.env.OMP_EXTENSIONS_DIR?.trim() || join(homedir(), ".omp/agent/extensions");
 const LINK_NAME = "ecko-voice";
 const LEGACY_LINK_NAME = "echo-voice";
 // Both markers are Ecko-owned: the dedicated omp adapter and the pre-split shared

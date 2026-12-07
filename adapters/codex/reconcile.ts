@@ -29,6 +29,7 @@ import {
 } from "@ecko/shared/owned-symlink.ts";
 import { jsonRegistrationRemoval, pruneHookCommands, removeRegistrations, skillRemovalPlans } from "@ecko/shared/extension.ts";
 import { registrationCommandPath } from "@ecko/shared/registration-removal.ts";
+import { eckoEnvValue } from "@ecko/shared/ecko-env.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -45,18 +46,16 @@ function shellQuote(path: string): string {
 }
 
 function skillsDir(): string {
-  const override = process.env.ECKO_CODEX_SKILLS_DIR?.trim();
+  const override = eckoEnvValue(process.env, "ECKO_CODEX_SKILLS_DIR")?.trim();
   if (override) return override;
-  if (process.env.ECKO_CODEX_HOOKS_FILE?.trim()) {
-    return join(dirname(process.env.ECKO_CODEX_HOOKS_FILE.trim()), "skills");
-  }
+  const hooks = eckoEnvValue(process.env, "ECKO_CODEX_HOOKS_FILE")?.trim();
+  if (hooks) return join(dirname(hooks), "skills");
   return join(process.env.CODEX_HOME?.trim() || join(homedir(), ".codex"), "skills");
 }
 
 function resolveHooksFile(): string {
-  if (process.env.ECKO_CODEX_HOOKS_FILE?.trim()) {
-    return process.env.ECKO_CODEX_HOOKS_FILE.trim();
-  }
+  const override = eckoEnvValue(process.env, "ECKO_CODEX_HOOKS_FILE")?.trim();
+  if (override) return override;
   // Prefer project hooks when running from a repo that already has them.
   const project = join(process.cwd(), ".codex", "hooks.json");
   if (existsSync(project)) return project;
@@ -142,13 +141,14 @@ const hooksFile = existsSync(resolveHooksFile()) ? realpathSync(resolveHooksFile
 if (process.argv.includes("--remove")) {
   removeRegistrations({
     check: CHECK_ONLY,
-    files: [...new Set(process.env.ECKO_CODEX_HOOKS_FILE?.trim()
+    files: [...new Set(eckoEnvValue(process.env, "ECKO_CODEX_HOOKS_FILE")?.trim()
       ? [hooksFile]
       : [hooksFile, join(process.env.CODEX_HOME?.trim() || join(homedir(), ".codex"), "hooks.json")])]
       .map((path) => ({ path, update: jsonRegistrationRemoval((doc) => pruneHookCommands(doc, isEckoCommand)) })),
     links: skillRemovalPlans(skillsDir(), "codex"),
   });
 }
+
 const canonical = canonicalHookPath();
 const command = `bun ${shellQuote(canonical)}`;
 const log: string[] = [];

@@ -22,8 +22,8 @@ import {
 import { removeRegistrations, skillRemovalPlans } from "@ecko/shared/extension.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
-const CONFIG_PATH = process.env.JCODE_CONFIG_PATH
-  ?? join(process.env.JCODE_HOME ?? join(homedir(), ".jcode"), "config.toml");
+const CONFIG_PATH = process.env.JCODE_CONFIG_PATH?.trim()
+          || join(process.env.JCODE_HOME?.trim() || join(homedir(), ".jcode"), "config.toml");
 const HOOK_PATH = realpathSync(join(dirname(fileURLToPath(import.meta.url)), "hook.ts"));
 const HOOK_COMMAND = `'${HOOK_PATH.replaceAll("'", `'\\''`)}'`;
 const HOOK_KEYS = ["turn_end", "session_start"] as const;

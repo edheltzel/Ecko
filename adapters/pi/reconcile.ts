@@ -11,18 +11,11 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { jsonRegistrationRemoval, removeRegistrations } from "@ecko/shared/extension.ts";
-if (process.argv.includes("--remove")) {
-  removeRegistrations({
-    check: process.argv.includes("--check"),
-    files: [{ path: process.env.PI_SETTINGS_PATH || join(homedir(), ".pi/agent/settings.json"), update: jsonRegistrationRemoval((doc) => {
-      if (Array.isArray(doc.packages)) doc.packages = doc.packages.filter((entry: unknown) => !isAdapterPathEntry(entry));
-    }) }],
-  });
-}
+removeAdapterRegistrations(isAdapterPathEntry);
 
 
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
-const SETTINGS_PATH = process.env.PI_SETTINGS_PATH || join(homedir(), ".pi/agent/settings.json");
+const SETTINGS_PATH = process.env.PI_SETTINGS_PATH?.trim() || join(homedir(), ".pi/agent/settings.json");
 const CHECK_ONLY = process.argv.includes("--check");
 
 if (!existsSync(SETTINGS_PATH)) {
@@ -113,3 +106,14 @@ if (changed) {
 }
 
 console.log(log.join("\n"));
+
+
+function removeAdapterRegistrations(isAdapterPathEntry: (entry: unknown) => boolean) {
+  if (!process.argv.includes("--remove")) return;
+  removeRegistrations({
+    check: process.argv.includes("--check"),
+    files: [{ path: process.env.PI_SETTINGS_PATH?.trim() || join(homedir(), ".pi/agent/settings.json"), update: jsonRegistrationRemoval((doc) => {
+      if (Array.isArray(doc.packages)) doc.packages = doc.packages.filter((entry: unknown) => !isAdapterPathEntry(entry));
+    }) }],
+  });
+}

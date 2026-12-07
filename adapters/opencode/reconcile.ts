@@ -24,6 +24,7 @@ import {
 } from "@ecko/shared/owned-symlink.ts";
 import { openCodeGlobalConfigPaths, resolveOpenCodePluginsDir } from "./config-path.ts";
 import { jsonRegistrationRemoval, removeRegistrations, registrationLinkRemoval } from "@ecko/shared/extension.ts";
+import { eckoEnvValue } from "@ecko/shared/ecko-env.ts";
 
 const CHECK_ONLY = process.argv.includes("--check");
 const ADAPTER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -35,7 +36,8 @@ function fatal(message: string): never {
 }
 
 function commandsDir(): string {
-  if (process.env.ECKO_OPENCODE_COMMANDS_DIR?.trim()) return process.env.ECKO_OPENCODE_COMMANDS_DIR.trim();
+  const override = eckoEnvValue(process.env, "ECKO_OPENCODE_COMMANDS_DIR")?.trim();
+  if (override) return override;
   const xdg = process.env.XDG_CONFIG_HOME?.trim();
   return xdg ? join(xdg, "opencode", "commands") : join(homedir(), ".config", "opencode", "commands");
 }
