@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -276,4 +276,17 @@ exec curl -fsS --max-time 15 -X POST --data-binary "\${2:-}" "http://127.0.0.1:$
       registry.stop(true);
     }
   }, 90_000);
+});
+
+test("an ecko link made by 1.0.1 that points at cli/agent-echo still runs after the rename", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ecko-old-link-"));
+  try {
+    const link = join(dir, "ecko");
+    symlinkSync(join(repo, "cli/agent-echo"), link);
+    const result = spawnSync(link, ["--version"], { encoding: "utf8", timeout: 15_000 });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(version);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

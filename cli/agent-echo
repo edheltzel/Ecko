@@ -1,2 +1,8 @@
 #!/bin/bash
-exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/ecko-cli" "$@"
+path="${BASH_SOURCE[0]}"
+while [ -L "$path" ]; do
+  dir="$(cd "$(dirname "$path")" && pwd)"
+  path="$(readlink "$path")"
+  case "$path" in /*) ;; *) path="$dir/$path" ;; esac
+done
+exec "$(cd "$(dirname "$path")" && pwd)/ecko-cli" "$@"
