@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { accessSync, closeSync, constants, cpSync, openSync, writeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { accessSync, closeSync, constants, cpSync, openSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ECKO_CONFIG_KEYS, canonicalEckoKey, eckoConfigPath, eckoConfigWritePath, eckoEnvValue, legacyEckoEnvPaths, parseDotenvFile, validateEckoConfig } from "../shared/ecko-env";
@@ -72,6 +72,15 @@ function inspectCopy(source: string, destination: string, destinations: string[]
   }
 }
 
+function restrictDotenv(staged: string, destination: string) {
+  const entry = lstatSync(staged);
+  if (entry.isDirectory()) {
+    for (const name of readdirSync(staged)) restrictDotenv(join(staged, name), join(destination, name));
+  } else if (entry.isFile() && basename(destination).startsWith(".env")) {
+    chmodSync(staged, 0o600);
+  }
+}
+
 function parseConfigObject(raw: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -117,6 +126,7 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
       return copies.map((entry, index) => {
         const path = assertOutsideLegacy(join(stage, String(index)));
         cpSync(entry.source, path, { recursive: true, dereference: true, preserveTimestamps: true, filter: (source) => existsSync(source) });
+        restrictDotenv(path, entry.destination);
         return { ...entry, staged: path };
       });
     })();
@@ -126,7 +136,6 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
       assertOutsideLegacy(entry.destination);
       renameSync(entry.staged, entry.destination);
       installed.push(entry.destination);
-      if (basename(entry.destination).startsWith(".env") && lstatSync(entry.destination).isFile()) chmodSync(entry.destination, 0o600);
     }
     if (content !== null) {
       makeDirectory(dirname(configFile));
@@ -136,7 +145,7 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
       if (backup !== null) {
         const descriptor = openSync(assertOutsideLegacy(backup), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
         try {
-          writeSync(descriptor, raw);
+          writeFileSync(descriptor, raw);
         } finally {
           closeSync(descriptor);
         }
