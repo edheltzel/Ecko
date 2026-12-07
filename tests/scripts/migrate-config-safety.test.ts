@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { realpathSync, statSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { realpathSync, statSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync, linkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -430,4 +430,25 @@ test("missing components before parent traversal refuse migration without replac
   expect(readdirSync(f.current)).toEqual(["work.json"]);
   expect(existsSync(join(f.current, "missing"))).toBe(false);
 });
+
+test("legacy file identity refuses case aliases and hard-linked external profiles", () => {
+  for (const alias of ["case", "hardlink"]) {
+    const f = fixture();
+    const original = '{"ECHO_DEFAULT_TITLE":"Legacy identity"}';
+    const profile = join(f.home, "Work.json");
+    put(profile, original);
+    mkdirSync(f.legacy, { recursive: true });
+    symlinkSync(profile, join(f.legacy, "config.json"));
+    const selected = join(f.home, alias === "case" ? "work.json" : "linked.json");
+    if (!existsSync(selected)) linkSync(profile, selected);
+    const result = f.run(false, { ECKO_CONFIG_FILE: selected });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("Refusing config migration");
+    expect(readFileSync(profile, "utf8")).toBe(original);
+    expect(readFileSync(selected, "utf8")).toBe(original);
+    expect(existsSync(`${selected}.bak`)).toBe(false);
+    expect(existsSync(f.current)).toBe(false);
+  }
+});
+
 

@@ -3,6 +3,8 @@ import { accessSync, closeSync, constants, cpSync, openSync, existsSync, lstatSy
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ECKO_CONFIG_KEYS, canonicalEckoKey, eckoConfigPath, eckoConfigWritePath, eckoEnvValue, legacyEckoEnvPaths, parseDotenvFile, validateEckoConfig } from "../shared/ecko-env";
+const legacyFileIdentities = new Set<string>();
+
 const legacyFileTargets = new Set<string>();
 
 const home = process.env.HOME ?? homedir();
@@ -57,7 +59,7 @@ function assertOutsideLegacy(path: string): string {
       throw new LegacyDestinationError(`${path} resolves inside legacy Echo storage (${root}). Choose an Ecko destination outside that directory.`);
     }
   }
-  if (legacyFileTargets.has(target)) {
+  if (legacyFileTargets.has(target) || (existsSync(target) && legacyFileIdentities.has(filesystemIdentity(target)))) {
     throw new LegacyDestinationError(`${path} resolves to a legacy Echo file (${target}). Choose an Ecko destination outside legacy Echo storage.`);
   }
   return target;
@@ -310,6 +312,7 @@ function collectLegacyFileTargets() {
     const target = resolveMigrationPath(path);
     if (!existsSync(path) || !statSync(path).isDirectory()) {
       legacyFileTargets.add(target);
+      if (existsSync(path)) legacyFileIdentities.add(filesystemIdentity(path));
       return;
     }
     if (visited.has(target)) return;
@@ -319,4 +322,8 @@ function collectLegacyFileTargets() {
   for (const directory of legacyDirectories) {
     if (existsSync(directory)) visit(directory);
   }
+}
+function filesystemIdentity(path: string): string {
+  const { dev, ino } = statSync(path);
+  return `${dev}:${ino}`;
 }
