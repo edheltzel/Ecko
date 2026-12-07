@@ -220,8 +220,8 @@ rollback_payload() {
   if [ "$ECHO_FIRST_CUTOVER" -ne 1 ]; then
     launchctl unload "$PLIST_PATH" 2>/dev/null || true
     launchctl load "$PLIST_PATH" 2>/dev/null || true
-    sleep 2
   fi
+  sleep 2
   if health_ok; then
     echo "Restored the payload that was running before this install. Check logs: $LOG_PATH" >&2
   else
@@ -654,8 +654,8 @@ finish_failed_cutover() {
   trap - EXIT
   set +e
   if [ "$status" -ne 0 ]; then
-    rollback_payload
     restore_echo_installation
+    rollback_payload
   fi
   exit "$status"
 }

@@ -81,3 +81,15 @@ test("large launchctl listings never reload Echo while Ecko remains loaded", () 
     expect(output).toContain("Echo jobs were not reloaded");
   });
 }, 30_000);
+
+test("rollback checks health only after restoring the previously loaded Echo daemon", () => {
+  withCutover("health", (home, output) => {
+    expect(existsSync(join(home, "state/com.ecko"))).toBe(false);
+    expect(existsSync(join(home, "state/com.echo"))).toBe(true);
+    expect(existsSync(join(home, "state/com.echo.menu"))).toBe(true);
+    expect(existsSync(join(home, "state/echo-restored"))).toBe(true);
+    expect(output).toContain("Restored the payload that was running before this install");
+    expect(output).not.toContain("ROLLBACK INCOMPLETE");
+  });
+}, 30_000);
+

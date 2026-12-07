@@ -90,7 +90,7 @@ The installer unloads and quarantines the legacy `com.pai.voice-server` and
 exception: every failure until Ecko is healthy restores its quarantined daemon/menu plists
 and removes the new `com.ecko` plist. Boot out `gui/$UID/com.ecko` with unload fallback and
 verify it is absent from `launchctl list` using a here-string (no early-exit grep pipeline under pipefail) before reloading only the Echo jobs loaded before
-the attempt. If removal cannot be verified, leave Echo stopped and print recovery commands.
+the attempt. Restore those jobs before the rollback health check and allow the restored daemon to start. If removal cannot be verified, leave Echo stopped and print recovery commands.
 
 ## Development workflow
 This checkout is a GitButler workspace (`but`). Use `but` for git writes. Never push `master`.
