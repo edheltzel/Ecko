@@ -833,6 +833,27 @@ describe("Native banners doctor check", () => {
     }
   });
 });
+test("agent-echo where and status select the same legacy source-home alias", () => {
+  const home = mkdtempSync(join(tmpdir(), "ecko-source-alias-"));
+  try {
+    const source = join(home, "legacy-source");
+    const bin = join(home, "bin");
+    mkdirSync(join(source, "cli"), { recursive: true });
+    writeExecutable(join(source, "cli/ecko"), "#!/bin/bash\nexit 0\n");
+    mkdirSync(bin);
+    writeExecutable(join(bin, "curl"), "#!/bin/bash\nexit 7\n");
+    writeExecutable(join(bin, "launchctl"), "#!/bin/bash\nexit 0\n");
+    const env = { HOME: home, PATH: `${bin}:${bunDir}:/bin:/usr/bin`, ECHO_SOURCE_HOME: source, PORT: "18971" };
+    const where = Bun.spawnSync(["bash", join(import.meta.dir, "../../cli/agent-echo"), "where"], { env, stdout: "pipe", stderr: "pipe" });
+    expect(where.exitCode).toBe(0);
+    expect(where.stdout.toString().trim()).toBe(source);
+    const status = Bun.spawnSync(["bash", join(import.meta.dir, "../../scripts/status.sh")], { env, stdout: "pipe", stderr: "pipe" });
+    expect(status.exitCode).toBe(0);
+    expect(status.stdout.toString()).toContain(source);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
 
 
 describe("ecko mute", () => {

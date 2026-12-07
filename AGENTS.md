@@ -86,7 +86,11 @@ Service identity:
 
 The installer unloads and quarantines the legacy `com.pai.voice-server` and
 `com.atlas.voicesystem` plists if found (a reinstall migrates a running legacy service onto
-`com.ecko`). Do not resurrect the old services.
+`com.ecko`). Do not resurrect the old services. A failed first cutover from Echo is the
+exception: every failure until Ecko is healthy restores its quarantined daemon/menu plists
+and removes the new `com.ecko` plist. Boot out `gui/$UID/com.ecko` with unload fallback and
+verify it is absent from `launchctl list` before reloading only the Echo jobs loaded before
+the attempt. If removal cannot be verified, leave Echo stopped and print recovery commands.
 
 ## Development workflow
 This checkout is a GitButler workspace (`but`). Use `but` for git writes. Never push `master`.
@@ -200,7 +204,7 @@ Essentials below; full layout in [ARCHITECTURE.md](ARCHITECTURE.md).
 | Serial play-queue (202 no-overlap, coalescing, age cap, watchdog) · short-phrase TTS cache · last-N speak ring | `core/play-queue.ts`, `core/tts-cache.ts`, `core/speak-history.ts` |
 | Circuit breaker · numeric config parsing | `core/circuit-breaker.ts`, `core/env.ts` |
 | `@ecko/shared` workspace package (config loading, notify client, native terminal visual routing, voice-line parsing, persona overlay + scaffold, mute commands, harness catalog + feature register hooks, greetings, edge-tts voice grammar, notify speak-mode density, daemon endpoints) | `shared/` |
-| Voice / pronunciation config | `core/voices.json`, `core/pronunciations.json` |
+| Voice / pronunciation config (provider IDs never follow product renames; Kokoro American/British IDs checked against hexgrad/Kokoro-82M VOICES.md by `tests/core/voices-config.test.ts`) | `core/voices.json`, `core/pronunciations.json` |
 | Shared notify client / wire types | `core/notify-client.ts`, `core/types.ts` |
 | Claude Code hooks, slash commands + reconcilers; mute and mode plugin | `adapters/claudecode/hooks/`, `adapters/claudecode/commands/`, `adapters/claudecode/{restore-hooks,reconcile-commands}.ts`, `adapters/claudecode/plugin/` |
 | Host adapter packages (each declares its own dependencies) | `adapters/claudecode/`, `adapters/jcode/`, `adapters/grok/`, `adapters/codex/`, `adapters/pi/`, `adapters/omp/`, `adapters/mcp/`, `adapters/opencode/`, `adapters/empryo/` |
@@ -246,7 +250,7 @@ Essentials below; full layout in [ARCHITECTURE.md](ARCHITECTURE.md).
 - Do not let `ecko_ask` reach capture without a live host-session consent grant. Pi and omp keep the grant only in their active extension instance; MCP keeps it only for its stdio process because the protocol publishes no narrower conversation lifecycle. Denials are sticky for that session, missing UI fails closed, and no consent state is persisted. Exact surfaces and expiry: `docs/converse.md`.
 - Do not speak a converse question while capture state is non-idle, and do not open the microphone before this request's playback completes and core grants its reservation. The coordinator generates the reservation id before `/notify`, releases it on every pre-grant exit, and rebases both core and booking leases at the capture grant. Core's guard would otherwise hold back the question, or a lost response could strand playback. The capture owner writes its OWN pid because core honors a non-idle state only while that pid is alive.
 - Do not deliver adapter notifications for agent processes matching the [automation policy](docs/configuration.md#schema-reference). The check is `isAutomationSession` in `shared/ecko-env.ts`; `shared/notify-client.ts` and the Claude Code hooks call it.
-- Keep the pre-rename Echo support directory in place during migration: absolute paths in config may still point into it. `scripts/migrate-config.ts` owns config-directory copying and JSON migration as one rollback-safe operation; copy Echo entries as regular Ecko files (links dereferenced, dangling links skipped) after validating every destination, staging them beside the Ecko directory. Preserve existing Ecko entries and original Echo files; reject writes into legacy Echo config or support storage even with an external `ECKO_CONFIG_FILE`. Resolve the config write target without replacing links, create uniquely named backups exclusively without following links, and gracefully skip permission failures without partial copies. Directories migration creates are owner-only (0700) and every copied `.env*` file is 0600, so a private Echo directory never becomes a readable Ecko one. Never write through the reader's legacy fallback.
+- Keep the pre-rename Echo support directory in place during migration: absolute paths in config may still point into it. `scripts/migrate-config.ts` owns config-directory copying and JSON migration as one rollback-safe operation; copy Echo entries as regular Ecko files (links dereferenced, dangling links skipped) after validating every destination, staging them beside the Ecko directory. Merge missing children of matching directories while preserving existing Ecko files and original Echo files; leave dangling Ecko destination links and their children alone without blocking unrelated copies; reject writes into legacy Echo config or support storage even with an external `ECKO_CONFIG_FILE`, including external resolved targets of files reached through legacy file or directory links. Resolve the config write target in filesystem order (follow directory links before `..`) without replacing links, create uniquely named backups exclusively without following links, and clean partial backups as well as copies on failure. Directories migration creates are owner-only (0700) and every copied `.env*` file is 0600, so a private Echo directory never becomes a readable Ecko one. Never write through the reader's legacy fallback.
 - Do not push directly to `master`. Open a PR; Ed owns merges.
 
 ## Agent skills

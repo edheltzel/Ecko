@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
-import { accessSync, closeSync, constants, cpSync, openSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { accessSync, closeSync, constants, cpSync, openSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ECKO_CONFIG_KEYS, canonicalEckoKey, eckoConfigPath, eckoConfigWritePath, eckoEnvValue, legacyEckoEnvPaths, parseDotenvFile, validateEckoConfig } from "../shared/ecko-env";
+const legacyFileTargets = new Set<string>();
 
 const home = process.env.HOME ?? homedir();
 const legacyDirectories = [join(home, ".config/echo"), join(home, "Library/Application Support/echo")];
@@ -17,25 +18,30 @@ function contains(directory: string, path: string): boolean {
 }
 
 function resolveMigrationPath(path: string, seen = new Set<string>()): string {
-  const absolute = resolve(path);
-  if (seen.has(absolute)) throw new Error(`Symlink cycle at ${absolute}`);
-  const next = new Set(seen).add(absolute);
-  try {
-    return realpathSync(absolute);
-  } catch (error) {
-    if (hasCode(error, "EACCES")) throw new Error(`${absolute} could not be read: ${error instanceof Error ? error.message : String(error)}`);
-    if (!hasCode(error, "ENOENT")) throw error;
-  }
-  try {
-    if (lstatSync(absolute).isSymbolicLink()) {
-      return resolveMigrationPath(resolve(dirname(absolute), readlinkSync(absolute)), next);
+  const absolute = isAbsolute(path) ? path : `${process.cwd()}${sep}${path}`;
+  let current: string = sep;
+  for (const component of absolute.split(sep)) {
+    if (present(current) && !statSync(current).isDirectory()) throw new Error(`${current} is not a directory`);
+    if (component === "" || component === ".") continue;
+    if (component === "..") {
+      current = dirname(current);
+      continue;
     }
-  } catch (error) {
-    if (!hasCode(error, "ENOENT")) throw error;
+    const candidate = join(current, component);
+    try {
+      if (lstatSync(candidate).isSymbolicLink()) {
+        if (seen.has(candidate)) throw new Error(`Symlink cycle at ${candidate}`);
+        const target = readlinkSync(candidate);
+        current = resolveMigrationPath(isAbsolute(target) ? target : `${current}${sep}${target}`, new Set(seen).add(candidate));
+        continue;
+      }
+    } catch (error) {
+      if (hasCode(error, "EACCES")) throw new Error(`${candidate} could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      if (!hasCode(error, "ENOENT")) throw error;
+    }
+    current = candidate;
   }
-  const parent = dirname(absolute);
-  if (parent === absolute) throw new Error(`Could not resolve ${path}`);
-  return join(resolveMigrationPath(parent, next), basename(absolute));
+  return current;
 }
 
 function hasCode(error: unknown, code: string): boolean {
@@ -49,6 +55,9 @@ function assertOutsideLegacy(path: string): string {
     if (contains(root, target)) {
       throw new LegacyDestinationError(`${path} resolves inside legacy Echo storage (${root}). Choose an Ecko destination outside that directory.`);
     }
+  }
+  if (legacyFileTargets.has(target)) {
+    throw new LegacyDestinationError(`${path} resolves to a legacy Echo file (${target}). Choose an Ecko destination outside legacy Echo storage.`);
   }
   return target;
 }
@@ -121,15 +130,12 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
     return stage;
   }
   try {
-    const staged = copies.length === 0 ? [] : (() => {
-      const stage = stageBeside(dirname(copies[0]!.destination));
-      return copies.map((entry, index) => {
-        const path = assertOutsideLegacy(join(stage, String(index)));
+    const staged = copies.map((entry) => {
+          const path = assertOutsideLegacy(join(stageBeside(entry.destination), "entry"));
         cpSync(entry.source, path, { recursive: true, dereference: true, preserveTimestamps: true, filter: (source) => existsSync(source) });
         restrictDotenv(path, entry.destination);
         return { ...entry, staged: path };
       });
-    })();
     for (const entry of staged) {
       makeDirectory(dirname(entry.destination));
       if (present(entry.destination)) throw new Error(`${entry.destination} appeared during migration`);
@@ -144,12 +150,12 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
       writeFileSync(temporary, content, { flag: "wx", mode: 0o600 });
       if (backup !== null) {
         const descriptor = openSync(assertOutsideLegacy(backup), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+        backupWritten = true;
         try {
           writeFileSync(descriptor, raw);
         } finally {
           closeSync(descriptor);
         }
-        backupWritten = true;
       }
       renameSync(temporary, assertOutsideLegacy(configFile));
     }
@@ -169,19 +175,25 @@ function commitMigration(copies: CopyEntry[], configFile: string, raw: string, c
 }
 
 function migrate() {
+    collectLegacyFileTargets();
   const current = assertOutsideLegacy(join(home, ".config/ecko"));
   const copies: CopyEntry[] = [];
   const destinations: string[] = [];
   const legacyDirectory = join(home, ".config/echo");
-  if (existsSync(legacyDirectory)) {
-    for (const name of readdirSync(legacyDirectory)) {
-      const destination = join(current, name);
-      if (present(destination)) continue;
-      const source = join(legacyDirectory, name);
-      if (!existsSync(source)) continue;
-      inspectCopy(source, destination, destinations);
-      copies.push({ source, destination });
+  function planCopy(source: string, destination: string) {
+    if (!existsSync(source)) return;
+    if (present(destination)) {
+      if (existsSync(destination) && statSync(source).isDirectory() && statSync(destination).isDirectory()) {
+        assertOutsideLegacy(destination);
+        for (const name of readdirSync(source)) planCopy(join(source, name), join(destination, name));
+      }
+      return;
     }
+    inspectCopy(source, destination, destinations);
+    copies.push({ source, destination });
+  }
+  if (existsSync(legacyDirectory)) {
+    for (const name of readdirSync(legacyDirectory)) planCopy(join(legacyDirectory, name), join(current, name));
   }
   assertOutsideLegacy(current);
   for (const destination of destinations) assertOutsideLegacy(destination);
@@ -290,4 +302,20 @@ function removeMigrationPath(path: string) {
   }
   if (entry.isDirectory()) rmdirSync(path);
   else rmSync(path, { force: true });
+}
+function collectLegacyFileTargets() {
+  const visited = new Set<string>();
+  function visit(path: string) {
+    const target = resolveMigrationPath(path);
+    if (!existsSync(path) || !statSync(path).isDirectory()) {
+      legacyFileTargets.add(target);
+      return;
+    }
+    if (visited.has(target)) return;
+    visited.add(target);
+    for (const name of readdirSync(path)) visit(join(path, name));
+  }
+  for (const directory of legacyDirectories) {
+    if (existsSync(directory)) visit(directory);
+  }
 }
