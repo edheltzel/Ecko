@@ -1011,7 +1011,10 @@ exit 0
       writeFileSync(join(home, "Library/LaunchAgents/com.echo.menu.plist"), "legacy-menu");
       const calls = join(root, "launchctl-calls");
       const loaded = join(root, "echo-loaded");
+      const eckoLoaded = join(root, "ecko-loaded");
+      const menuLoaded = join(root, "menu-loaded");
       writeFileSync(loaded, "");
+      writeFileSync(menuLoaded, "");
       mkdirSync(bin, { recursive: true });
       writeExecutable(join(bin, "bun"), "#!/bin/bash\nexit 0\n");
       writeExecutable(join(bin, "curl"), `#!/bin/bash\ncase "$(readlink ${JSON.stringify(current)})" in */echo/payload/*) exit 0 ;; esac\nexit 7\n`);
@@ -1020,8 +1023,23 @@ exit 0
       writeExecutable(join(bin, "launchctl"), `#!/bin/bash
 printf '%s\\n' "$*" >> ${JSON.stringify(calls)}
 case "$1" in
-  list) echo "111 0 com.ecko"; echo "113 0 com.echo.menu"; if [ -f ${JSON.stringify(loaded)} ]; then echo "112 0 com.echo"; fi ;;
-  unload) case "$2" in */com.echo.plist) rm -f ${JSON.stringify(loaded)} ;; esac ;;
+  list)
+    [ ! -f ${JSON.stringify(eckoLoaded)} ] || echo "111 0 com.ecko"
+    [ ! -f ${JSON.stringify(menuLoaded)} ] || echo "113 0 com.echo.menu"
+    [ ! -f ${JSON.stringify(loaded)} ] || echo "112 0 com.echo" ;;
+  load) case "$2" in
+    */com.ecko.plist) touch ${JSON.stringify(eckoLoaded)} ;;
+    */com.echo.plist) touch ${JSON.stringify(loaded)} ;;
+    */com.echo.menu.plist) touch ${JSON.stringify(menuLoaded)} ;;
+  esac ;;
+  unload) case "$2" in
+    */com.ecko.plist) rm -f ${JSON.stringify(eckoLoaded)} ;;
+    */com.echo.plist) rm -f ${JSON.stringify(loaded)} ;;
+  esac ;;
+  bootout) case "$2" in
+    */com.ecko) rm -f ${JSON.stringify(eckoLoaded)} ;;
+    */com.echo.menu) rm -f ${JSON.stringify(menuLoaded)} ;;
+  esac ;;
 esac
 exit 0
 `);
@@ -1037,7 +1055,9 @@ exit 0
       const commands = readFileSync(calls, "utf8").split("\n");
       expect(commands).toContain(`load ${join(home, "Library/LaunchAgents/com.echo.plist")}`);
       expect(commands).toContain(`load ${join(home, "Library/LaunchAgents/com.echo.menu.plist")}`);
-      expect(commands.at(-2)).toBe(`load ${join(home, "Library/LaunchAgents/com.echo.menu.plist")}`);
+      expect(existsSync(eckoLoaded)).toBe(false);
+      expect(existsSync(loaded)).toBe(true);
+      expect(existsSync(menuLoaded)).toBe(true);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

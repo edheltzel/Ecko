@@ -87,8 +87,10 @@ Service identity:
 The installer unloads and quarantines the legacy `com.pai.voice-server` and
 `com.atlas.voicesystem` plists if found (a reinstall migrates a running legacy service onto
 `com.ecko`). Do not resurrect the old services. A failed first cutover from Echo is the
-exception: restore its quarantined daemon/menu plists and only the jobs loaded before the
-attempt, removing the new `com.ecko` plist to avoid duplicate jobs at next login.
+exception: every failure until Ecko is healthy restores its quarantined daemon/menu plists
+and removes the new `com.ecko` plist. Boot out `gui/$UID/com.ecko` with unload fallback and
+verify it is absent from `launchctl list` before reloading only the Echo jobs loaded before
+the attempt. If removal cannot be verified, leave Echo stopped and print recovery commands.
 
 ## Development workflow
 This checkout is a GitButler workspace (`but`). Use `but` for git writes. Never push `master`.

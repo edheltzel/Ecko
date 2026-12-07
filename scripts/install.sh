@@ -217,9 +217,11 @@ rollback_payload() {
   fi
   echo "> Rolling back payload to $PAYLOAD_ROLLBACK" >&2
   ln -sfn "$PAYLOAD_ROLLBACK" "$PAYLOAD_CURRENT"
-  launchctl unload "$PLIST_PATH" 2>/dev/null || true
-  launchctl load "$PLIST_PATH" 2>/dev/null || true
-  sleep 2
+  if [ "$ECHO_FIRST_CUTOVER" -ne 1 ]; then
+    launchctl unload "$PLIST_PATH" 2>/dev/null || true
+    launchctl load "$PLIST_PATH" 2>/dev/null || true
+    sleep 2
+  fi
   if health_ok; then
     echo "Restored the payload that was running before this install. Check logs: $LOG_PATH" >&2
   else
@@ -568,7 +570,7 @@ migrate_legacy_service() {
 
     local migrated=0
     if is_loaded "$legacy"; then
-      if [ "$legacy" = "com.echo" ]; then ECHO_LOADED+=("$legacy"); fi
+
       echo "> Unloading legacy voice service ($legacy)"
       launchctl unload "$legacy_plist" 2>/dev/null || true
       sleep 1
@@ -598,7 +600,7 @@ migrate_legacy_service() {
 migrate_legacy_menu() {
   local migrated=0
   if is_loaded "$LEGACY_MENU_LABEL"; then
-    ECHO_LOADED+=("$LEGACY_MENU_LABEL")
+
     echo "> Stopping legacy menu bar app ($LEGACY_MENU_LABEL)"
     launchctl bootout "gui/$UID/$LEGACY_MENU_LABEL" >/dev/null 2>&1 || launchctl unload "$LEGACY_MENU_PLIST" 2>/dev/null || true
     migrated=1
@@ -619,18 +621,39 @@ migrate_legacy_menu() {
 
 restore_echo_installation() {
   [ "$ECHO_FIRST_CUTOVER" -eq 1 ] || return 0
-  launchctl unload "$PLIST_PATH" 2>/dev/null || true
+  launchctl bootout "gui/$UID/$SERVICE_NAME" >/dev/null 2>&1 || launchctl unload "$PLIST_PATH" 2>/dev/null || true
   rm -f "$PLIST_PATH"
-  local backup original legacy
+  local backup original legacy jobs
   for backup in ${MIGRATED_BACKUPS[@]+"${MIGRATED_BACKUPS[@]}"}; do
     original="${backup%.migrated-*}"
     case "$original" in
       "$HOME/Library/LaunchAgents/com.echo.plist"|"$LEGACY_MENU_PLIST") mv "$backup" "$original" ;;
     esac
   done
+  if ! jobs="$(launchctl list 2>/dev/null)" || printf '%s\n' "$jobs" | grep -Eq '[[:space:]]com\.ecko$'; then
+    echo "ROLLBACK INCOMPLETE: could not verify com.ecko stopped. Echo jobs were not reloaded." >&2
+    echo "Recovery: launchctl bootout gui/$UID/$SERVICE_NAME" >&2
+    for legacy in ${ECHO_LOADED[@]+"${ECHO_LOADED[@]}"}; do
+      printf 'Then run: launchctl load %q\n' "$HOME/Library/LaunchAgents/${legacy}.plist" >&2
+    done
+    return 1
+  fi
   for legacy in ${ECHO_LOADED[@]+"${ECHO_LOADED[@]}"}; do
-    launchctl load "$HOME/Library/LaunchAgents/${legacy}.plist" 2>/dev/null || echo "WARN: could not restore $legacy" >&2
+    if ! is_loaded "$legacy"; then
+      launchctl load "$HOME/Library/LaunchAgents/${legacy}.plist" 2>/dev/null || echo "WARN: could not restore $legacy" >&2
+    fi
   done
+}
+
+finish_failed_cutover() {
+  local status="$1"
+  trap - EXIT
+  set +e
+  if [ "$status" -ne 0 ]; then
+    rollback_payload
+    restore_echo_installation
+  fi
+  exit "$status"
 }
 
 # After com.ecko answers /health: re-point a command line tool link that resolves
@@ -1136,15 +1159,20 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
 fi
 
 preflight
+if [ "$ECHO_FIRST_CUTOVER" -eq 1 ]; then
+  for legacy in com.echo "$LEGACY_MENU_LABEL"; do
+    if is_loaded "$legacy"; then ECHO_LOADED+=("$legacy"); fi
+  done
+fi
+trap 'finish_failed_cutover "$?"' EXIT
 stage_payload
 write_plist
 migrate_legacy_service
 migrate_legacy_menu
 if ! reload_core_service; then
-  rollback_payload
-  restore_echo_installation
   exit 1
 fi
+trap - EXIT
 discard_rollback_copy
 retire_legacy_support
 install_adapter
