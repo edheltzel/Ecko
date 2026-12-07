@@ -33,7 +33,8 @@
   [data-conn="up"] .dot{background:var(--ok)}[data-conn="down"] .dot{background:var(--err)}
   [data-conn="down"]{color:var(--err);border-color:var(--err)}
   .theme{display:flex;gap:var(--s2);align-items:center}
-  .theme select{background:var(--card);border:1px solid var(--b);border-radius:var(--r1);padding:var(--s1) var(--s2);font-size:12px;min-height:28px}
+  .theme select{-webkit-appearance:none;appearance:none;background-color:var(--card);background-image:linear-gradient(45deg,transparent 50%,var(--m) 50%),linear-gradient(135deg,var(--m) 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat;border:1px solid var(--b);border-radius:var(--r2);padding:0 34px 0 var(--s3);font-size:13px;line-height:18px;font-weight:500;min-height:38px;cursor:pointer}
+  .theme select:hover{border-color:var(--f)}
   button,input,select{font:inherit;color:var(--t)}
   input{caret-color:var(--pri);accent-color:var(--pri)}
   ::selection{background:var(--pri);color:var(--pt)}
