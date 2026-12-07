@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { realpathSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { realpathSync, statSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -231,4 +231,36 @@ test("migration never writes through a copied Echo link target", () => {
   expect(readFileSync(join(dotfiles, "echo-side/config.json"), "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Echo side"}');
   expect(readFileSync(join(dotfiles, "ecko-side/config.json"), "utf8")).toBe('{"ECHO_DEFAULT_TITLE":"Ecko side"}');
   expect(JSON.parse(readFileSync(join(f.current, "config.json"), "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Echo side" });
+});
+
+function migrateWithUmask(home: string) {
+  return Bun.spawnSync(["/bin/bash", "-c", `umask 022; exec ${JSON.stringify(process.execPath)} ${JSON.stringify(join(repo, "scripts/migrate-config.ts"))}`], {
+    cwd: home,
+    env: { HOME: home, PATH: "/bin:/usr/bin" },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+}
+
+test("a private Echo config directory never becomes a readable Ecko one", () => {
+  const f = fixture();
+  put(join(f.legacy, "config.json"), '{"ECHO_DEFAULT_TITLE":"Private"}');
+  put(join(f.legacy, ".env"), "ELEVENLABS_API_KEY=scratch-only\n");
+  chmodSync(join(f.legacy, ".env"), 0o644);
+  chmodSync(f.legacy, 0o700);
+  expect(migrateWithUmask(f.home).exitCode).toBe(0);
+  expect(statSync(f.current).mode & 0o777).toBe(0o700);
+  expect(statSync(join(f.current, ".env")).mode & 0o777).toBe(0o600);
+});
+
+test("a copied .env is owner-only even inside an existing shared Ecko directory", () => {
+  const f = fixture();
+  put(join(f.legacy, ".env"), "ELEVENLABS_API_KEY=scratch-only\n");
+  chmodSync(join(f.legacy, ".env"), 0o644);
+  chmodSync(f.legacy, 0o700);
+  mkdirSync(f.current, { recursive: true });
+  chmodSync(f.current, 0o755);
+  put(join(f.current, "config.json"), "{}");
+  expect(migrateWithUmask(f.home).exitCode).toBe(0);
+  expect(statSync(join(f.current, ".env")).mode & 0o777).toBe(0o600);
 });
