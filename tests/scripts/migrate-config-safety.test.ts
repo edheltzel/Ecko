@@ -264,3 +264,11 @@ test("a copied .env is owner-only even inside an existing shared Ecko directory"
   expect(migrateWithUmask(f.home).exitCode).toBe(0);
   expect(statSync(join(f.current, ".env")).mode & 0o777).toBe(0o600);
 });
+
+test("a nested copied .env is owner-only too", () => {
+  const f = fixture();
+  put(join(f.legacy, "profiles/work/.env"), "ELEVENLABS_API_KEY=scratch-only\n");
+  chmodSync(join(f.legacy, "profiles/work/.env"), 0o644);
+  expect(migrateWithUmask(f.home).exitCode).toBe(0);
+  expect(statSync(join(f.current, "profiles/work/.env")).mode & 0o777).toBe(0o600);
+});
