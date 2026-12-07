@@ -192,7 +192,12 @@ function migrate() {
   const sourceFile = !existsSync(selectedSource) && copiedSource !== undefined
     ? join(copiedSource.source, relative(copiedSource.destination, configFile))
     : selectedSource;
-  const raw = existsSync(sourceFile) ? readFileSync(sourceFile, "utf8") : "{}";
+  let raw = "{}";
+  try {
+    if (existsSync(sourceFile)) raw = readFileSync(sourceFile, "utf8");
+  } catch (error) {
+    throw new Error(`${sourceFile} could not be read: ${error instanceof Error ? error.message : String(error)}`);
+  }
   const config = parseConfigObject(raw);
   if (config === null) throw new Error(`${sourceFile} is not a JSON object`);
   const renamed: string[] = [];
