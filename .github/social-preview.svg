@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="fade" x1="700" y1="0" x2="880" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="1"/>
+    </linearGradient>
+    <mask id="rings"><rect width="1280" height="640" fill="url(#fade)"/></mask>
+  </defs>
+  <rect width="1280" height="640" fill="#0b1113"/>
+  <rect x="0" y="0" width="14" height="640" fill="#f472b6"/>
+  <g mask="url(#rings)">
+    <circle cx="1040" cy="320" r="92" fill="none" stroke="#f472b6" stroke-width="3" stroke-opacity="0.55"/>
+    <circle cx="1040" cy="320" r="138" fill="none" stroke="#f472b6" stroke-width="2.5" stroke-opacity="0.4"/>
+    <circle cx="1040" cy="320" r="186" fill="none" stroke="#f472b6" stroke-width="2" stroke-opacity="0.28"/>
+    <circle cx="1040" cy="320" r="236" fill="none" stroke="#f472b6" stroke-width="2" stroke-opacity="0.18"/>
+    <circle cx="1040" cy="320" r="288" fill="none" stroke="#f472b6" stroke-width="1.5" stroke-opacity="0.1"/>
+  </g>
+  <circle cx="1040" cy="320" r="62" fill="none" stroke="#6e3352" stroke-width="2"/>
+  <circle cx="1040" cy="320" r="55" fill="#f472b6"/>
+  <circle cx="1040" cy="320" r="17" fill="#0b1113"/>
+  <text x="72" y="168" fill="#f472b6" font-family="Geist, ui-sans-serif, system-ui, sans-serif" font-size="28" font-weight="700" letter-spacing="6">VOICE FOR CODING AGENTS</text>
+  <text x="72" y="292" fill="#ededed" font-family="Geist, ui-sans-serif, system-ui, sans-serif" font-size="104" font-weight="700">Ecko</text>
+  <text x="72" y="368" fill="#a1a1a1" font-family="Geist, ui-sans-serif, system-ui, sans-serif" font-size="34">Hear when an agent finishes or needs you.</text>
+  <text x="72" y="466" fill="#ededed" font-family="'Geist Mono', ui-monospace, monospace" font-size="28">Claude Code · Codex · Pi · Empryo</text>
+  <text x="72" y="560" fill="#8c8c8c" font-family="Geist, ui-sans-serif, system-ui, sans-serif" font-size="24">Local TTS daemon for macOS · ecko.edheltzel.codes</text>
+</svg>
