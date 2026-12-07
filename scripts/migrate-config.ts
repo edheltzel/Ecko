@@ -24,6 +24,7 @@ function resolveMigrationPath(path: string, seen = new Set<string>()): string {
     if (present(current) && !statSync(current).isDirectory()) throw new Error(`${current} is not a directory`);
     if (component === "" || component === ".") continue;
     if (component === "..") {
+      if (!existsSync(current)) throw new LegacyDestinationError(`${path} traverses a missing directory before '..' (${current}). Choose an existing directory path.`);
       current = dirname(current);
       continue;
     }

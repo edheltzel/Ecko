@@ -416,3 +416,18 @@ test("a profile copied through a linked Ecko directory keeps its own settings ov
   expect(readFileSync(join(managed, "work.json.bak"), "utf8")).toBe(original);
   expect(readFileSync(join(f.legacy, "profiles/work.json"), "utf8")).toBe(original);
 });
+
+test("missing components before parent traversal refuse migration without replacing a profile", () => {
+  const f = fixture();
+  const selected = join(f.current, "work.json");
+  const original = '{"PORT":18971,"ECHO_DEFAULT_TITLE":"Keep profile"}';
+  put(selected, original);
+  put(join(f.legacy, ".env"), "ECHO_DEFAULT_TITLE=Lower priority\n");
+  const result = f.run(false, { ECKO_CONFIG_FILE: `${f.current}/missing/../work.json` });
+  expect(result.code).toBe(1);
+  expect(result.output).toContain("Refusing config migration");
+  expect(readFileSync(selected, "utf8")).toBe(original);
+  expect(readdirSync(f.current)).toEqual(["work.json"]);
+  expect(existsSync(join(f.current, "missing"))).toBe(false);
+});
+
