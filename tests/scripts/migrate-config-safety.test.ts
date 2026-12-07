@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { realpathSync, statSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { realpathSync, statSync, chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync, linkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -416,3 +416,56 @@ test("a profile copied through a linked Ecko directory keeps its own settings ov
   expect(readFileSync(join(managed, "work.json.bak"), "utf8")).toBe(original);
   expect(readFileSync(join(f.legacy, "profiles/work.json"), "utf8")).toBe(original);
 });
+
+test("missing components before parent traversal refuse migration without replacing a profile", () => {
+  const f = fixture();
+  const selected = join(f.current, "work.json");
+  const original = '{"PORT":18971,"ECHO_DEFAULT_TITLE":"Keep profile"}';
+  put(selected, original);
+  put(join(f.legacy, ".env"), "ECHO_DEFAULT_TITLE=Lower priority\n");
+  const result = f.run(false, { ECKO_CONFIG_FILE: `${f.current}/missing/../work.json` });
+  expect(result.code).toBe(1);
+  expect(result.output).toContain("Refusing config migration");
+  expect(readFileSync(selected, "utf8")).toBe(original);
+  expect(readdirSync(f.current)).toEqual(["work.json"]);
+  expect(existsSync(join(f.current, "missing"))).toBe(false);
+});
+
+test("legacy file identity refuses case aliases and hard-linked external profiles", () => {
+  for (const alias of ["case", "hardlink"]) {
+    const f = fixture();
+    const original = '{"ECHO_DEFAULT_TITLE":"Legacy identity"}';
+    const profile = join(f.home, "Work.json");
+    put(profile, original);
+    mkdirSync(f.legacy, { recursive: true });
+    symlinkSync(profile, join(f.legacy, "config.json"));
+    const selected = join(f.home, alias === "case" ? "work.json" : "linked.json");
+    if (!existsSync(selected)) linkSync(profile, selected);
+    const result = f.run(false, { ECKO_CONFIG_FILE: selected });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("Refusing config migration");
+    expect(readFileSync(profile, "utf8")).toBe(original);
+    expect(readFileSync(selected, "utf8")).toBe(original);
+    expect(existsSync(`${selected}.bak`)).toBe(false);
+    expect(existsSync(f.current)).toBe(false);
+  }
+});
+
+test("shared sounds directory identity skips recursion and completes the upgrade", () => {
+  const f = fixture();
+  const sound = join(f.legacy, "sounds/done.wav");
+  put(sound, "scratch audio");
+  put(join(f.legacy, "config.json"), '{"ECHO_DEFAULT_TITLE":"Migrated"}');
+  mkdirSync(f.current, { recursive: true });
+  const sounds = join(f.current, "sounds");
+  symlinkSync(join(f.legacy, "sounds"), sounds);
+  const result = f.run();
+  expect(result.code).toBe(0);
+  expect(result.output).not.toContain("Refusing config migration");
+  expect(JSON.parse(readFileSync(join(f.current, "config.json"), "utf8"))).toEqual({ ECKO_DEFAULT_TITLE: "Migrated" });
+  expect(lstatSync(sounds).isSymbolicLink()).toBe(true);
+  expect(readFileSync(sound, "utf8")).toBe("scratch audio");
+});
+
+
+
