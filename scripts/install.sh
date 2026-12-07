@@ -373,8 +373,6 @@ link_workspace() {
     return 0
   fi
   echo "> Linking workspace packages (@ecko/shared)"
-  # The npm package ships without bun.lock (npm drops lockfiles from tarballs),
-  # so a source tree installed by agent-echo resolves from package.json instead.
   if [ -f "$REPO_ROOT/bun.lock" ]; then
     (cd "$REPO_ROOT" && bun install --frozen-lockfile) >/dev/null
   else
