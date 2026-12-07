@@ -10,7 +10,7 @@ const legacyDirectories = [join(home, ".config/echo"), join(home, "Library/Appli
 
 class LegacyDestinationError extends Error {}
 
-type CopyEntry = { source: string; destination: string };
+type CopyEntry = { source: string; destination: string; resolved: string };
 
 function contains(directory: string, path: string): boolean {
   const child = relative(directory, path);
@@ -190,7 +190,7 @@ function migrate() {
       return;
     }
     inspectCopy(source, destination, destinations);
-    copies.push({ source, destination });
+    copies.push({ source, destination, resolved: assertOutsideLegacy(destination) });
   }
   if (existsSync(legacyDirectory)) {
     for (const name of readdirSync(legacyDirectory)) planCopy(join(legacyDirectory, name), join(current, name));
@@ -215,9 +215,9 @@ function migrate() {
     }
   }
   const selectedSource = eckoConfigPath(home, process.env);
-  const copiedSource = copies.find(entry => contains(entry.destination, configFile));
+  const copiedSource = copies.find(entry => contains(entry.resolved, configFile));
   const sourceFile = !existsSync(selectedSource) && copiedSource !== undefined
-    ? join(copiedSource.source, relative(copiedSource.destination, configFile))
+    ? join(copiedSource.source, relative(copiedSource.resolved, configFile))
     : selectedSource;
   let raw = "{}";
   try {
@@ -250,14 +250,14 @@ function migrate() {
     migrated.push(key);
   }
   const content = migrated.length === 0 && renamed.length === 0 ? null : JSON.stringify(config, null, 2) + "\n";
-  const copiedConfig = copies.some(entry => contains(entry.destination, configFile));
+  const copiedConfig = copies.some(entry => contains(entry.resolved, configFile));
   let backup: string | null = null;
   if (content !== null && (existsSync(configFile) || copiedConfig)) {
     let candidate = `${configFile}.bak`;
     let suffix = 0;
     function taken(path: string): boolean {
       if (present(path)) return true;
-      return copies.some(entry => contains(entry.destination, path) && present(join(entry.source, relative(entry.destination, path))));
+      return copies.some(entry => contains(entry.resolved, path) && present(join(entry.source, relative(entry.resolved, path))));
     }
     while (taken(candidate)) candidate = `${configFile}.bak.${++suffix}`;
     backup = assertOutsideLegacy(candidate);
