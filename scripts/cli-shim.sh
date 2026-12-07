@@ -24,7 +24,7 @@ default_target() {
   if [ -e "$SCRIPT_DIR/bin/$NAME" ]; then
     printf '%s\n' "$SCRIPT_DIR/bin/$NAME"
   else
-    printf '%s\n' "$(cd "$SCRIPT_DIR/.." && pwd)/cli/agent-echo"
+    printf '%s\n' "$(cd "$SCRIPT_DIR/.." && pwd)/cli/ecko-cli"
   fi
 }
 
@@ -35,7 +35,7 @@ is_ecko_link() {
   [ "$dest" = "$TARGET" ] && return 0
   case "$dest" in
     */node_modules/*) return 1 ;;
-    /*/Ecko.app/Contents/Resources/bin/*|/*/EchoMenu.app/Contents/Resources/bin/*|/*/cli/agent-echo) return 0 ;;
+    /*/Ecko.app/Contents/Resources/bin/*|/*/EchoMenu.app/Contents/Resources/bin/*|/*/cli/ecko-cli|/*/cli/agent-echo) return 0 ;;
   esac
   return 1
 }

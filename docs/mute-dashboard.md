@@ -147,7 +147,7 @@ The app carries the `ecko` command. **Install Command Line Tool…** in its menu
 your PATH, the way VS Code or Docker do; the same script runs from a terminal:
 
 ```bash
-cli/ecko cli install         # or: npx agent-echo cli install
+cli/ecko cli install         # or: npx ecko-cli cli install
 cli/ecko cli status
 cli/ecko cli uninstall
 ```
@@ -156,8 +156,8 @@ The link goes to `/usr/local/bin/ecko` when that folder is writable, otherwise t
 `~/.local/bin/ecko` when that folder is on your PATH, otherwise the app asks for an
 administrator password (the terminal command exits 77; rerun it with `sudo`). `--prefix DIR`
 picks the folder. It points at the copy of Ecko the app was built from, so `ecko` runs the
-same `cli/ecko` commands as the checkout or `npx agent-echo`; there is no second installer. It
-never replaces a file that is not Ecko's, including the `ecko` link an `npm install -g agent-echo` creates.
+same `cli/ecko` commands as the checkout or `npx ecko-cli`; there is no second installer. It
+never replaces a file that is not Ecko's, including the `ecko` link an `npm install -g ecko-cli` creates.
 `cli/ecko uninstall` removes the link, and `cli/ecko menubar uninstall` removes a link left
 pointing into the removed app.
 

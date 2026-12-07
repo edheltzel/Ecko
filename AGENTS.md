@@ -162,13 +162,17 @@ divergence that makes the *next* promotion phantom-conflict (bit us on #74). If 
 is squashed anyway, immediately restore the source branch as an ancestor of `master` with a
 real merge commit (favor master's version/CHANGELOG).
 
-**npm.** The root package publishes as `agent-echo` (`bin: agent-echo` → `cli/agent-echo`). The
+**npm.** The root package publishes as `ecko-cli`; the `ecko-cli`, `agent-echo`, and `ecko`
+bins all run `cli/ecko-cli`. Keep `cli/agent-echo` as a compatibility launcher for installed
+1.0.1 menu bar wrappers and source links. The
 `v*` tag push runs `.github/workflows/publish.yml`, which checks that the tag matches
 `package.json`, runs `bun test`, and calls `npm publish` through npm trusted publishing (OIDC,
-provenance), so there is no npm token in CI. The trusted publisher is configured on npmjs.com
-(repo `edheltzel/Ecko`, workflow `publish.yml`). The package was first published by hand as `atlas-echo` (0.13.1, 0.13.2), then unpublished and renamed to `agent-echo` at 0.13.3. The trusted publisher is `agent-echo`. npm drops `bun.lock` from tarballs, so
+provenance), so there is no npm token in CI. After the first `ecko-cli` publish, configure its
+trusted publisher on npmjs.com (repo `edheltzel/Ecko`, workflow `publish.yml`). History:
+`atlas-echo` 0.13.1-0.13.2, then `agent-echo` 0.13.3-1.0.1, then `ecko-cli` from 1.0.2.
+npm drops `bun.lock` from tarballs, so
 `scripts/install.sh` links the workspace without `--frozen-lockfile` when no lockfile is present.
-`tests/scripts/agent-echo-cli.test.ts` packs the tarball and checks its contents and the staged
+`tests/scripts/npm-ecko-cli.test.ts` packs the tarball and checks its contents and the staged
 source tree.
 
 ## Documentation map
@@ -212,8 +216,8 @@ Essentials below; full layout in [ARCHITECTURE.md](ARCHITECTURE.md).
 | MCP server + registrar for Claude Code (hooks structurally cannot return a transcript) | `adapters/mcp/` |
 | Neutral install/lifecycle · clone-independent payload staging · rollback on an unhealthy reload · harness catalog CLI | `scripts/` (`install.sh` `stage_payload`, `rollback_payload`, `harness-catalog.ts`) |
 | Port every lifecycle script + `cli/ecko` talks to (config.json, deprecated process PORT, then 3246; never parses dotenv files) | `scripts/ecko-port.sh` |
-| npm entry point `agent-echo` (stages a stable source copy, then delegates to `cli/ecko`) · stable `ecko` control/diagnostic CLI · default-persona writer · dotenv→JSON config migration | `cli/agent-echo`, `cli/ecko`, `scripts/set-default-voice.ts`, `scripts/migrate-config.ts` |
-| Menu bar app: Swift package, a daemon client only (`EckoMenuCore` model + `EckoMenu` AppKit panel with SwiftUI content) · build/install script · command line tool link (bundled into the app as Contents/Resources/cli-shim.sh + bin/agent-echo) | `menubar/`, `scripts/menubar.sh`, `scripts/cli-shim.sh` |
+| npm entry point `ecko-cli` (stages a stable source copy, then delegates to `cli/ecko`) · stable `ecko` control/diagnostic CLI · default-persona writer · dotenv→JSON config migration | `cli/ecko-cli`, `cli/agent-echo` (compatibility), `cli/ecko`, `scripts/set-default-voice.ts`, `scripts/migrate-config.ts` |
+| Menu bar app: Swift package, a daemon client only (`EckoMenuCore` model + `EckoMenu` AppKit panel with SwiftUI content) · build/install script · command line tool link (bundled into the app as Contents/Resources/cli-shim.sh + bin/ecko with ecko-cli and agent-echo aliases) | `menubar/`, `scripts/menubar.sh`, `scripts/cli-shim.sh` |
 | Isolated adapter e2e (never touches the running daemon) | `tests/e2e-adapters.sh` |
 | Isolated voice-ask e2e (own core + own coordinator, stand-in recorder) | `tests/e2e-converse.sh` |
 | Public website at ecko.edheltzel.codes: Nimbus/Astro landing + docs read from the repo's Markdown at build time (npm, isolated from Bun) | `site/` (contract: `site/AGENTS.md`) |

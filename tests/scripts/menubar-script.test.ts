@@ -90,6 +90,11 @@ describe("scripts/menubar.sh", () => {
     const launcher = join(resources, "bin/ecko");
     const version = Bun.spawnSync([launcher, "--version"], { env });
     expect(version.stdout.toString().trim()).toBe(VERSION);
+    for (const alias of ["ecko-cli", "agent-echo"]) {
+      const result = Bun.spawnSync([join(resources, "bin", alias), "--version"], { env });
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout.toString().trim()).toBe(VERSION);
+    }
     const prefix = join(root, "prefix");
     const shim = await run(join(resources, "cli-shim.sh"), ["install", "--prefix", prefix], env);
     expect(shim.exitCode).toBe(0);

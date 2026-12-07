@@ -36,9 +36,8 @@ Start here:
   cli/ecko doctor
 
 From npm:
-  npx agent-echo install --adapter none
-  npx agent-echo doctor
-  With agent-echo 0.13.3, dashboard and mute until require a checkout.
+  npx ecko-cli install --adapter none
+  npx ecko-cli doctor
 
 Set up:
   install [--adapter none|claudecode|jcode|grok|codex|mcp|pi|omp|opencode|empryo] [--check]
@@ -60,7 +59,7 @@ Every day:
   menubar install|uninstall|status
                        Build and install the Ecko menu bar app (needs the Swift toolchain).
   cli install|uninstall|status [--prefix DIR]
-                       Link the agent-echo command onto PATH (/usr/local/bin, else
+                       Link the ecko command onto PATH (/usr/local/bin, else
                        ~/.local/bin when on PATH). The menu bar app's "Install Command
                        Line Tool…" runs the same script. Exit 77 means it needs sudo.
   logs [-n N]          Print the last N lines of the daemon log (default 40, max 200).

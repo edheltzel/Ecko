@@ -28,7 +28,7 @@ Ecko listens on `localhost:3246`. The default provider, Microsoft Edge TTS, send
 **1. Install the core**
 
 ```bash
-npx agent-echo install --adapter none
+npx ecko-cli install --adapter none
 ```
 
 Or from a clone: `git clone https://github.com/edheltzel/Ecko.git && cd Ecko && cli/ecko install --adapter none`.
@@ -55,7 +55,7 @@ Then check the install:
 cli/ecko doctor          # one row per check, ends in Result: READY
 ```
 
-Installed with npm? Run `npx agent-echo doctor`.
+Installed with npm? Run `npx ecko-cli doctor`.
 
 ## Wire your agent
 
@@ -68,7 +68,7 @@ Wiring a host is optional. Pick yours and run its command:
 | Pi | `cli/ecko install --adapter pi` |
 | Empryo | `cli/ecko install --adapter empryo` |
 
-For an npm install, use `npx agent-echo install --adapter <id>` with the same adapter ID.
+For an npm install, use `npx ecko-cli install --adapter <id>` with the same adapter ID.
 
 All hosts, with what each one installs, are in [How to install Ecko](docs/install-human.md). See [what gets installed](docs/install-human.md#what-gets-installed) for the full list of [supported hosts](docs/install-human.md#what-gets-installed).
 
@@ -81,7 +81,7 @@ cli/ecko replay          # last spoken line; `replay 3` for last three
 curl -fsS http://localhost:3246/health
 ```
 
-For those CLI commands, npm users can use `npx agent-echo` in place of `cli/ecko`. With `agent-echo` 0.13.3, `cli/ecko mute until 15:30` and `cli/ecko dashboard` require a checkout install.
+For those CLI commands, npm users can use `npx ecko-cli` in place of `cli/ecko`.
 
 `doctor` is the "did my install work" check. Mute is the shared-office switch (`tts` speaker, `mic` capture, `all` both). Replay re-speaks lines that actually played. The same `curl` you just ran is the notify path every adapter uses.
 

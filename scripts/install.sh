@@ -373,8 +373,6 @@ link_workspace() {
     return 0
   fi
   echo "> Linking workspace packages (@ecko/shared)"
-  # The npm package ships without bun.lock (npm drops lockfiles from tarballs),
-  # so a source tree installed by agent-echo resolves from package.json instead.
   if [ -f "$REPO_ROOT/bun.lock" ]; then
     (cd "$REPO_ROOT" && bun install --frozen-lockfile) >/dev/null
   else
@@ -687,7 +685,7 @@ retire_legacy_support() {
         link="${link%% -> *}"
         case "$dest" in
           "$LEGACY_SUPPORT_DIR"/*)
-            bash "$SCRIPT_DIR/cli-shim.sh" install --prefix "$(dirname "$link")" --target "$REPO_ROOT/cli/agent-echo" \
+            bash "$SCRIPT_DIR/cli-shim.sh" install --prefix "$(dirname "$link")" --target "$REPO_ROOT/cli/ecko-cli" \
               || echo "WARN: could not re-point $link; run: cli/ecko cli install" >&2
             ;;
         esac

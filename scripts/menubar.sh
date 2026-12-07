@@ -88,8 +88,12 @@ PLIST
   cp "$SCRIPT_DIR/cli-shim.sh" "$resources/cli-shim.sh"
   printf '%s\n' "$name" >"$resources/cli-name"
   printf '%s\n' "$ROOT" >"$resources/ecko-source"
-  printf '#!/bin/bash\nexec %q "$@"\n' "$ROOT/cli/agent-echo" >"$resources/bin/$name"
+  printf '#!/bin/bash\nexec %q "$@"\n' "$ROOT/cli/ecko-cli" >"$resources/bin/$name"
   chmod 755 "$resources/cli-shim.sh" "$resources/bin/$name"
+  local alias
+  for alias in ecko-cli agent-echo; do
+    if [ "$alias" != "$name" ]; then ln -s "$name" "$resources/bin/$alias"; fi
+  done
   codesign --force --sign - "$APP_DIR"
   "$LSREGISTER" -f "$APP_DIR"
 

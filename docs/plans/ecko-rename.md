@@ -2,6 +2,8 @@
 
 Owner: Home Boy (tab:main, coordinator). Every agent reports to Home Boy, never to Ed.
 
+Follow-up: Ed picked npm `ecko-cli` from 1.0.2, retaining the `agent-echo` command alias.
+
 ## Decision
 
 The product is **Ecko**, everywhere: prose, UI strings, spoken test lines, identifiers, file names, the GitHub repo and the website domain. Machine identifiers that live on users' machines get a one-release compatibility path, the same pattern Echo already uses for deprecated env vars and the legacy `com.pai.voice-server` migration. Nothing a current user has configured may silently stop working.

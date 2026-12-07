@@ -54,14 +54,14 @@ function isLink(path: string) {
 }
 
 describe("scripts/cli-shim.sh", () => {
-  test("install links the command into the prefix, pointing at the repo's agent-echo", async () => {
+  test("install links the command into the prefix, pointing at the repo's ecko-cli", async () => {
     const { prefix, env } = setup();
     const result = await run(SCRIPT, ["install", "--prefix", prefix], env);
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("OK");
     const link = join(prefix, "ecko");
     expect(isLink(link)).toBe(true);
-    expect(readlinkSync(link)).toBe(join(REPO, "cli/agent-echo"));
+    expect(readlinkSync(link)).toBe(join(REPO, "cli/ecko-cli"));
     const version = Bun.spawnSync([link, "--version"], { env });
     expect(version.stdout.toString().trim()).toBe(VERSION);
   });
@@ -71,7 +71,7 @@ describe("scripts/cli-shim.sh", () => {
     expect((await run(SCRIPT, ["install", "--prefix", prefix], env)).exitCode).toBe(0);
     const again = await run(SCRIPT, ["install", "--prefix", prefix], env);
     expect(again.exitCode).toBe(0);
-    expect(readlinkSync(join(prefix, "ecko"))).toBe(join(REPO, "cli/agent-echo"));
+    expect(readlinkSync(join(prefix, "ecko"))).toBe(join(REPO, "cli/ecko-cli"));
   });
 
   test("install honours --target and ECKO_SHIM_NAME", async () => {
@@ -90,7 +90,7 @@ describe("scripts/cli-shim.sh", () => {
     symlinkSync("/nowhere/old-clone/cli/agent-echo", join(prefix, "ecko"));
     const result = await run(SCRIPT, ["install", "--prefix", prefix], env);
     expect(result.exitCode).toBe(0);
-    expect(readlinkSync(join(prefix, "ecko"))).toBe(join(REPO, "cli/agent-echo"));
+    expect(readlinkSync(join(prefix, "ecko"))).toBe(join(REPO, "cli/ecko-cli"));
   });
 
   test("install leaves an npm global link to npm", async () => {
@@ -171,7 +171,7 @@ describe("scripts/cli-shim.sh", () => {
     expect(before.stdout.trim()).toBe("not installed");
     await run(SCRIPT, ["install", "--prefix", prefix], env);
     const after = await run(SCRIPT, ["status", "--prefix", prefix], env);
-    expect(after.stdout.trim()).toBe(`installed ${join(prefix, "ecko")} -> ${join(REPO, "cli/agent-echo")}`);
+    expect(after.stdout.trim()).toBe(`installed ${join(prefix, "ecko")} -> ${join(REPO, "cli/ecko-cli")}`);
     rmSync(join(prefix, "ecko"));
     writeFileSync(join(prefix, "ecko"), "x");
     const conflict = await run(SCRIPT, ["status", "--prefix", prefix], env);
@@ -214,8 +214,8 @@ describe("scripts/cli-shim.sh", () => {
     const { home, system, env } = setup();
     const local = join(home, ".local/bin");
     mkdirSync(local, { recursive: true });
-    symlinkSync(join(REPO, "cli/agent-echo"), join(local, "ecko"));
-    symlinkSync(join(REPO, "cli/agent-echo"), join(system, "ecko"));
+    symlinkSync(join(REPO, "cli/ecko-cli"), join(local, "ecko"));
+    symlinkSync(join(REPO, "cli/ecko-cli"), join(system, "ecko"));
     const result = await run(SCRIPT, ["uninstall"], env);
     expect(result.exitCode).toBe(0);
     expect(isLink(join(local, "ecko"))).toBe(false);

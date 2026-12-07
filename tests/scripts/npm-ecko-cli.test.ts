@@ -44,7 +44,7 @@ function tarModes(tar: Uint8Array): Map<string, number> {
 }
 
 beforeAll(async () => {
-  scratch = mkdtempSync(join(tmpdir(), "agent-echo-"));
+  scratch = mkdtempSync(join(tmpdir(), "ecko-cli-"));
   const pack = run("npm", ["pack", repo, "--pack-destination", scratch]);
   expect(pack.status, pack.stderr || pack.error?.message || "npm pack failed").toBe(0);
   const filename = pack.stdout.trim().split("\n").pop() ?? "";
@@ -60,7 +60,10 @@ afterAll(() => {
 
 describe("agent-echo npm package", () => {
   test("ships the runtime tree and nothing test- or tool-local", () => {
-    for (const path of ["cli/agent-echo", "cli/ecko", "core/server.ts", "core/switches.ts", "scripts/install.sh", "scripts/menubar.sh", "menubar/Package.swift", "adapters/empryo/hook.ts", "shared/ecko-env.ts"]) {
+    const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
+    expect(manifest.name).toBe("ecko-cli");
+    expect(manifest.bin).toEqual({ "ecko-cli": "cli/ecko-cli", "agent-echo": "cli/ecko-cli", ecko: "cli/ecko-cli" });
+    for (const path of ["cli/ecko-cli", "cli/agent-echo", "cli/ecko", "core/server.ts", "core/switches.ts", "scripts/install.sh", "scripts/menubar.sh", "menubar/Package.swift", "adapters/empryo/hook.ts", "shared/ecko-env.ts"]) {
       expect(existsSync(join(packageRoot, path))).toBe(true);
     }
     for (const path of ["tests", "docs", "node_modules", "adapters/claudecode/.empryo", "todo.txt", "menubar/.build"]) {
@@ -69,18 +72,20 @@ describe("agent-echo npm package", () => {
   });
 
   test("the bin runs through an npm-style symlink and reports the package version", () => {
-    const bin = join(scratch, "agent-echo-link");
-    expect(run("ln", ["-s", join(packageRoot, "cli/agent-echo"), bin]).status).toBe(0);
-    const result = run(bin, ["--version"]);
-    expect(result.status).toBe(0);
-    expect(result.stdout.trim()).toBe(version);
-    expect(run(bin, ["--help"]).stdout).toContain("agent-echo install");
+    for (const name of ["ecko-cli", "agent-echo", "ecko"]) {
+      const bin = join(scratch, `${name}-link`);
+      expect(run("ln", ["-s", join(packageRoot, "cli/ecko-cli"), bin]).status).toBe(0);
+      const result = run(bin, ["--version"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout.trim()).toBe(version);
+      expect(run(bin, ["--help"]).stdout).toContain("ecko-cli install");
+    }
   });
 
   test("stage copies the package to a stable source directory and replaces it on update", () => {
     const sourceHome = join(scratch, "home", "source");
     const env = { ECKO_SOURCE_HOME: sourceHome };
-    const bin = join(packageRoot, "cli/agent-echo");
+    const bin = join(packageRoot, "cli/ecko-cli");
     expect(run(bin, ["where"], env).status).toBe(1);
 
     const first = run(bin, ["stage"], env);
@@ -94,13 +99,29 @@ describe("agent-echo npm package", () => {
     expect(run(bin, ["where"], env).stdout.trim()).toBe(sourceHome);
   });
 
+  test("a 1.0.1 menu launcher keeps working after the source tree is upgraded", () => {
+    const sourceHome = join(scratch, "upgrade", "source");
+    const resources = join(scratch, "upgrade", "Ecko.app/Contents/Resources/bin");
+    mkdirSync(join(sourceHome, "cli"), { recursive: true });
+    mkdirSync(resources, { recursive: true });
+    writeFileSync(join(sourceHome, "package.json"), JSON.stringify({ name: "agent-echo", version: "1.0.1" }));
+    writeFileSync(join(sourceHome, "cli/agent-echo"), "#!/bin/bash\necho 1.0.1\n", { mode: 0o755 });
+    const launcher = join(resources, "agent-echo");
+    writeFileSync(launcher, `#!/bin/bash\nexec "${sourceHome}/cli/agent-echo" "$@"\n`, { mode: 0o755 });
+    expect(run(launcher, ["--version"]).stdout.trim()).toBe("1.0.1");
+    expect(run(join(packageRoot, "cli/ecko-cli"), ["stage"], { ECKO_SOURCE_HOME: sourceHome }).status).toBe(0);
+    const result = run(launcher, ["--version"]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe(version);
+  });
+
   test("stage from a git checkout leaves git metadata and worktrees behind", () => {
     const checkout = join(scratch, "checkout");
     cpSync(packageRoot, checkout, { recursive: true });
     writeFileSync(join(checkout, ".git"), "gitdir: /nowhere/.git/worktrees/v1\n");
     mkdirSync(join(checkout, ".worktrees/other"), { recursive: true });
     const sourceHome = join(scratch, "from-checkout", "source");
-    expect(run(join(checkout, "cli/agent-echo"), ["stage"], { ECKO_SOURCE_HOME: sourceHome }).status).toBe(0);
+    expect(run(join(checkout, "cli/ecko-cli"), ["stage"], { ECKO_SOURCE_HOME: sourceHome }).status).toBe(0);
     expect(existsSync(join(sourceHome, "cli/ecko"))).toBe(true);
     expect(existsSync(join(sourceHome, ".git"))).toBe(false);
     expect(existsSync(join(sourceHome, ".worktrees"))).toBe(false);
@@ -108,7 +129,7 @@ describe("agent-echo npm package", () => {
 
   test("a staged tree links the workspace without a lockfile", () => {
     const sourceHome = join(scratch, "linked", "source");
-    expect(run(join(packageRoot, "cli/agent-echo"), ["stage"], { ECKO_SOURCE_HOME: sourceHome }).status).toBe(0);
+    expect(run(join(packageRoot, "cli/ecko-cli"), ["stage"], { ECKO_SOURCE_HOME: sourceHome }).status).toBe(0);
     expect(existsSync(join(sourceHome, "bun.lock"))).toBe(false);
     const install = run("bun", ["install", "--production"], {}, sourceHome);
     expect(install.status).toBe(0);
@@ -161,16 +182,16 @@ describe("agent-echo npm package", () => {
       port: 0,
       async fetch(request) {
         const path = new URL(request.url).pathname;
-        if (path === "/agent-echo") {
+        if (path === "/ecko-cli") {
           const releases = Object.fromEntries([version, updatedVersion].map((release) => [release, {
             ...manifest,
             version: release,
-            dist: { tarball: `${new URL(request.url).origin}/agent-echo/-/${release}.tgz` },
+            dist: { tarball: `${new URL(request.url).origin}/ecko-cli/-/${release}.tgz` },
           }]));
-          return Response.json({ name: "agent-echo", "dist-tags": { latest }, versions: releases });
+          return Response.json({ name: "ecko-cli", "dist-tags": { latest }, versions: releases });
         }
-        if (path === `/agent-echo/-/${version}.tgz`) return new Response(Bun.file(tarball));
-        if (path === `/agent-echo/-/${updatedVersion}.tgz`) return new Response(Bun.file(updatedTarball));
+        if (path === `/ecko-cli/-/${version}.tgz`) return new Response(Bun.file(tarball));
+        if (path === `/ecko-cli/-/${updatedVersion}.tgz`) return new Response(Bun.file(updatedTarball));
         if (path === "/launchctl/list") {
           return new Response(daemon && daemon.exitCode === null ? `${daemon.pid}\t0\tcom.ecko\n` : "");
         }
@@ -234,22 +255,22 @@ exec curl -fsS --max-time 15 -X POST --data-binary "\${2:-}" "http://127.0.0.1:$
       return body;
     };
     try {
-      expect(await npx("agent-echo", "install", "--adapter", "none")).toContain(`OK ecko is healthy on :${port}`);
+      expect(await npx("ecko-cli", "install", "--adapter", "none")).toContain(`OK ecko is healthy on :${port}`);
       expect((await health()).version).toBe(version);
       const firstPid = daemon!.pid;
-      expect(await npx("agent-echo", "status")).toContain(`running on :${port}`);
-      expect(await npx("agent-echo", "doctor")).toContain("Result: READY");
-      expect(await npx("agent-echo", "mute", "on")).toContain("Mute: ON");
+      expect(await npx("ecko-cli", "status")).toContain(`running on :${port}`);
+      expect(await npx("ecko-cli", "doctor")).toContain("Result: READY");
+      expect(await npx("ecko-cli", "mute", "on")).toContain("Mute: ON");
       expect((await health()).mute.muted).toBe(true);
-      expect(await npx("agent-echo", "mute", "off")).toContain("Mute: OFF");
+      expect(await npx("ecko-cli", "mute", "off")).toContain("Mute: OFF");
       expect((await health()).mute.muted).toBe(false);
 
       latest = updatedVersion;
-      expect(await npx("agent-echo@latest", "update")).toContain(`OK ecko is healthy on :${port}`);
+      expect(await npx("ecko-cli@latest", "update")).toContain(`OK ecko is healthy on :${port}`);
       expect((await health()).version).toBe(updatedVersion);
       expect(daemon!.pid).not.toBe(firstPid);
       expect(readFileSync(configPath, "utf8")).toBe(config);
-      expect(await npx("agent-echo", "doctor")).toContain("Result: READY");
+      expect(await npx("ecko-cli", "doctor")).toContain("Result: READY");
     } finally {
       await stopDaemon();
       registry.stop(true);

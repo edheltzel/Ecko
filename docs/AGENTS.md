@@ -7,7 +7,8 @@ workflows, implementation plans, and session handoffs that must remain available
 contributors. Human operating guides (`getting-started.md`, `what-ecko-does.md`,
 `install-human.md`, `operations.md`) document shipped behavior, including when Ecko does
 and does not announce that an agent is waiting, and installer-owned adapter deregistration
-through `cli/ecko uninstall`.
+through `cli/ecko uninstall`. npm examples use `npx ecko-cli` from 1.0.2; older
+`agent-echo` names appear only in release history and compatibility guidance.
 
 ## Ownership
 
