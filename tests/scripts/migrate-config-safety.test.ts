@@ -401,3 +401,18 @@ for (const install of [false, true]) {
   }
 }
 
+test("a profile copied through a linked Ecko directory keeps its own settings over dotenv", () => {
+  const f = fixture();
+  const managed = join(f.home, "managed-profiles");
+  mkdirSync(managed, { recursive: true });
+  mkdirSync(f.current, { recursive: true });
+  symlinkSync(managed, join(f.current, "profiles"));
+  const original = '{"PORT":18777,"ECHO_DEFAULT_TITLE":"Work"}';
+  put(join(f.legacy, "profiles/work.json"), original);
+  put(join(f.current, ".env"), "ECKO_DEFAULT_TITLE=Dotenv\n");
+  const result = f.run(false, { ECKO_CONFIG_FILE: join(f.current, "profiles/work.json") });
+  expect(result.code).toBe(0);
+  expect(JSON.parse(readFileSync(join(managed, "work.json"), "utf8"))).toEqual({ PORT: 18777, ECKO_DEFAULT_TITLE: "Work" });
+  expect(readFileSync(join(managed, "work.json.bak"), "utf8")).toBe(original);
+  expect(readFileSync(join(f.legacy, "profiles/work.json"), "utf8")).toBe(original);
+});
