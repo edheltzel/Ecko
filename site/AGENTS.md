@@ -45,6 +45,8 @@ one static [Nimbus](https://nimbus-docs.com) (Astro) build. Migrated from `edhel
   them; never add site-only syntax to the Markdown.
 - A page's URL is its `id` in `src/docs.ts`. Renaming one needs a `public/_redirects` entry.
 - Theme choice is shared across landing and docs through `localStorage["ecko-theme"]`; the pre-paint scripts move a saved `echo-theme` to it.
+- The speaker in `src/components/landing/RelayHero.astro` illustrates notification playback, not live status. It renders without JavaScript. `hero.ts` respects reduced motion and pauses offscreen. `?still=1` shows the static art; `?t=1.3` freezes the animation at 1.3 seconds.
+- Regenerate the checked-in `speaker.svg` from `site/` with `node src/components/landing/draw-speaker.mjs --audit` after `npm ci`. This offline step needs the Anatomy kit (`ANATOMY_KIT` defaults to `~/.agents/skills/anatomy/kit`), not the site build. Run the skill’s `scripts/lines.mjs` on the built landing page with `--select .instrument` in both themes.
 
 ## Work Guidance
 
