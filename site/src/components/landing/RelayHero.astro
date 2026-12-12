@@ -1,0 +1,114 @@
+---
+import speaker from './speaker.svg?raw';
+---
+
+<figure class="relay">
+  <div class="instrument">
+    <div class="instrument-label"><span>Fig. 01</span> Text to speech</div>
+    <div role="img" aria-label="A desktop speaker with a waveform display and a rippling cone illustrates Ecko playing a notification." set:html={speaker} />
+    <template>
+      <button type="button" aria-label="Pause illustration" class="motion">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
+          <path class="pause" d="M4 3h3v10H4zm5 0h3v10H9z" />
+          <path class="play" d="M4 2l10 6-10 6z" />
+        </svg>
+      </button>
+    </template>
+  </div>
+  <figcaption>
+    Your agent’s adapter sends text to Ecko. For speech, Ecko uses Edge TTS or another configured provider, then plays the audio on your Mac.
+  </figcaption>
+</figure>
+
+<style>
+  .relay {
+    margin: 0;
+    width: 100%;
+    max-width: 540px;
+    justify-self: center;
+  }
+  .instrument {
+    position: relative;
+    padding: 32px 8px 12px;
+    border: 1px solid var(--b3);
+    border-radius: 14px;
+    background: radial-gradient(ellipse at 48% 45%, var(--s2), var(--s1) 75%);
+    box-shadow: inset 0 1px var(--hi);
+  }
+  .instrument-label {
+    position: absolute;
+    top: 17px;
+    left: 20px;
+    font: 11px/1.5 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: var(--t2);
+  }
+  .instrument-label span {
+    color: var(--acc);
+    margin-right: 1em;
+  }
+  .motion {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    padding: 12px;
+    border: 0;
+    border-radius: 50%;
+    color: var(--t2);
+    background: none;
+    cursor: pointer;
+  }
+  .motion svg { display: block; }
+  .motion:hover, .motion:focus-visible { color: var(--acc); background: var(--b1); }
+  .motion:not([data-paused]) .play, .motion[data-paused] .pause { display: none; }
+  figcaption {
+    margin: 12px 4px 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--t2);
+    text-wrap: pretty;
+  }
+</style>
+
+<style is:global>
+  .relay .speaker {
+    display: block;
+    width: 100%;
+    height: auto;
+    --paper: var(--s1);
+    --ink: var(--ink-rgb);
+    filter: drop-shadow(0 9px 6px rgb(0 0 0 / .14));
+  }
+  .relay .iso-fill { fill: var(--paper); }
+  .relay .iso-shade[data-shade="0"] { color: var(--bg); }
+  .relay .iso-shade[data-shade="1"] { color: var(--s1); }
+  .relay .iso-shade[data-shade="2"] { color: var(--s2); }
+  .relay .iso-shade[data-shade="3"] { color: color-mix(in srgb, var(--paper), var(--text) 9%); }
+  .relay .iso-top { color: color-mix(in srgb, var(--paper), var(--text) 14%); }
+  .relay .iso-shade, .relay .iso-top { fill: currentColor; }
+  .relay [data-seamless] :is(.iso-top, .iso-shade) {
+    stroke: currentColor;
+    stroke-width: .4;
+    stroke-linejoin: round;
+  }
+  .relay .iso-line, .relay .glyph {
+    fill: none;
+    stroke: rgba(var(--ink), .37);
+    stroke-width: .84;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .relay .iso-line[data-tone="hi"] { stroke: var(--text); }
+  .relay .iso-line[data-tone="mid"] { stroke: rgba(var(--ink), .66); }
+  .relay .iso-line[data-tone="faint"] { stroke: rgba(var(--ink), .14); }
+  .relay .glyph { stroke: var(--text); stroke-width: 1.6; }
+  .relay .iso-dots { fill: rgba(var(--ink), .42); }
+  .relay .glass .iso-shade, .relay .glass .iso-top { fill: var(--bg); }
+  .relay .wave, .relay .ripple { stroke: var(--acc); }
+  .relay .wave { stroke-width: 1.9; }
+  .relay .scan { stroke: var(--acc2); stroke-width: 2; stroke-dasharray: .18 1; stroke-dashoffset: .18; }
+  .relay .ripple { opacity: .64; stroke-width: 1.3; }
+  .relay .meter .iso-shade, .relay .meter .iso-top { fill: var(--acc); }
+  .relay .meter.dim { opacity: .23; }
+</style>

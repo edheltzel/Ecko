@@ -56,6 +56,7 @@ let failed = false;
 const lines = [];
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 },
+  reducedMotion: 'no-preference',
   deviceScaleFactor: 1,
 });
 const page = await context.newPage();
@@ -100,6 +101,40 @@ boxes.forEach((box, i) => {
 const fits = docWidth <= 390;
 if (!fits) failed = true;
 lines.push(`${fits ? 'ok  ' : 'FAIL'} document scrollWidth ${docWidth}`);
+
+try {
+  const speaker = page.locator('.speaker');
+  const waitForMotion = (state) =>
+    page.waitForFunction(
+      (state) => {
+        const tracks = document.querySelector('.speaker')?.getAnimations({ subtree: true });
+        return tracks?.length && tracks.every((track) => !track.pending && track.playState === state);
+      },
+      state,
+      { timeout: 5000 },
+    );
+  await speaker.scrollIntoViewIfNeeded();
+  await waitForMotion('running');
+  await speaker.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().bottom + 2));
+  await waitForMotion('paused');
+  const captionVisible = await page.locator('.relay figcaption').evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight;
+  });
+  if (!captionVisible) {
+    throw new Error('expected the caption to remain visible');
+  }
+  await page.goto(base + '/?t=3.6');
+  await waitForMotion('paused');
+  const active = await page.locator('.ripple').evaluateAll((rings) =>
+    rings.length > 0 && rings.every((ring) => ring.getAnimations()[0]?.effect?.getComputedTiming().progress != null),
+  );
+  if (!active) throw new Error('staggered rings reset after the first cycle');
+  lines.push('ok   speaker pauses above the caption and preserves staggered animation timing');
+} catch (error) {
+  failed = true;
+  lines.push('FAIL speaker: ' + error.message);
+}
 
 await browser.close();
 server.close();

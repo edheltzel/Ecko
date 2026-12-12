@@ -2,6 +2,7 @@
 import Base from '../layouts/Landing.astro';
 import ThemeToggle from '../components/landing/ThemeToggle.astro';
 import Cmd from '../components/landing/Cmd.astro';
+import RelayHero from '../components/landing/RelayHero.astro';
 import { docsHref, installCommand, installHref, repoHref, siteName } from '../site';
 import '../styles/landing/landing.css';
 
@@ -31,10 +32,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
   <div class="cb">
     <a class="skip" href="#content">Skip to content</a>
     <main id="content">
-      <div class="stage" id="stage" data-cx="0.8" data-rh="0.44" data-rw="0.27" data-ncx="0.84" data-ncy="0.16" data-nr="0.4">
-        <canvas id="field" aria-hidden="true"></canvas>
-        <div class="shade"></div>
-        <p class="sr">Illustration: a large dithered disc of text glyphs, lit on its upper left rim.</p>
+      <div class="stage" id="stage">
         <header class="top">
           <a class="word" href="/"><i></i>{siteName}</a>
           <nav class="mono" aria-label="Primary">
@@ -53,7 +51,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
           <p class="hint">You hear: "Done. Tests pass, three files changed."</p>
           <div class="cta"><a class="btn" href={installHref}>Get started</a><a class="ghost" href={repoHref}>GitHub</a></div>
         </div>
-        <i class="spark" id="sp1" aria-hidden="true"></i><i class="spark v" id="sp2" aria-hidden="true"></i>
+        <RelayHero />
       </div>
       <div class="wrap">
         <section id="how" aria-labelledby="how-title">
