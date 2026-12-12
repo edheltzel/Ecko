@@ -1,14 +1,15 @@
 const relay = document.querySelector<HTMLElement>('.relay');
+const speaker = relay?.querySelector('.speaker');
 const template = relay?.querySelector('template');
 const toggle = template?.content.querySelector('button');
 const params = new URLSearchParams(location.search);
 
-if (relay && template && toggle && params.get('still') !== '1') {
+if (speaker && template && toggle && params.get('still') !== '1') {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const fixed = params.has('t');
-  const seconds = Number(params.get('t'));
+  const milliseconds = Number(params.get('t')) * 1000;
   const duration = 3600;
-  const frame = Number.isFinite(seconds) ? (Math.max(0, seconds) % (duration / 1000)) * 1000 : 0;
+  const frame = Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : 0;
   const animations: Animation[] = [];
   const pulse = (part: Element, keyframes: Keyframe[], delay = 0) => {
     const animation = part.animate(keyframes, { duration, delay, iterations: Infinity });
@@ -16,9 +17,9 @@ if (relay && template && toggle && params.get('still') !== '1') {
     animations.push(animation);
   };
 
-  const scan = relay.querySelector('.scan');
+  const scan = speaker.querySelector('.scan');
   if (scan) pulse(scan, [{ strokeDashoffset: '.18' }, { strokeDashoffset: '-1' }]);
-  relay.querySelectorAll('.ripple').forEach((ring, index) => {
+  speaker.querySelectorAll('.ripple').forEach((ring, index) => {
     pulse(
       ring,
       [
@@ -33,7 +34,7 @@ if (relay && template && toggle && params.get('still') !== '1') {
     );
   });
   const levels = [2, 5, 10, 7, 4, 8, 12, 6, 8, 4, 2, 2];
-  relay.querySelectorAll('.meter').forEach((light, index) => {
+  speaker.querySelectorAll('.meter').forEach((light, index) => {
     pulse(
       light,
       levels.map((level) => ({ opacity: index < level ? 1 : 0.23 })),
@@ -68,7 +69,7 @@ if (relay && template && toggle && params.get('still') !== '1') {
     new IntersectionObserver((entries) => {
       visible = entries[entries.length - 1].isIntersecting;
       update();
-    }).observe(relay);
+    }).observe(speaker);
   }
   update();
 }

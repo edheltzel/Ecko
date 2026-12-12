@@ -46,7 +46,33 @@ one static [Nimbus](https://nimbus-docs.com) (Astro) build. Migrated from `edhel
 - A page's URL is its `id` in `src/docs.ts`. Renaming one needs a `public/_redirects` entry.
 - Theme choice is shared across landing and docs through `localStorage["ecko-theme"]`; the pre-paint scripts move a saved `echo-theme` to it.
 - The speaker in `src/components/landing/RelayHero.astro` illustrates notification playback, not live status. It renders without JavaScript. `hero.ts` respects reduced motion and pauses offscreen. `?still=1` shows the static art; `?t=1.3` freezes the animation at 1.3 seconds.
-- Regenerate the checked-in `speaker.svg` from `site/` with `node src/components/landing/draw-speaker.mjs --audit` after `npm ci`. This offline step needs the Anatomy kit (`ANATOMY_KIT` defaults to `~/.agents/skills/anatomy/kit`), not the site build. Run the skill’s `scripts/lines.mjs` on the built landing page with `--select .instrument` in both themes.
+
+## Speaker artwork
+
+The site serves the checked-in SVG. Only regeneration needs [Anatomy](https://github.com/wheresryan22/anatomy)
+and SVGO. From `site/`, install the drawing tools without changing the site manifest or lockfile:
+
+```sh
+npm ci
+npm install --no-save --ignore-scripts svgo@4.1.0
+art=$(mktemp -d)
+git clone https://github.com/wheresryan22/anatomy.git "$art/anatomy"
+git -C "$art/anatomy" switch --detach 1482e8469b0a9e0d8cc18ea2740a01423d29ae80
+ANATOMY_KIT="$art/anatomy/kit" node src/components/landing/draw-speaker.mjs --audit
+npm run build
+```
+
+Run `npm run preview -- --host 127.0.0.1 --port 4341` in another terminal from `site/`.
+Back in the first terminal, audit the served page with Chrome or Chromium:
+
+```sh
+for theme in light dark; do
+  node "$art/anatomy/scripts/lines.mjs" 'http://127.0.0.1:4341/?still=1' --select .instrument --theme "$theme"
+done
+```
+
+Expect 320 endpoints on 58 lines with none floating. A zero-line result is not a pass. On `/` without
+`?still=1`, check that motion pauses when only the caption remains onscreen.
 
 ## Work Guidance
 
