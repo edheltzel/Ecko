@@ -20,3 +20,6 @@ pnpm-debug.log*
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+!src/components/landing/sounds/*.wav
+!src/components/landing/sounds/*.mp3

@@ -14,7 +14,7 @@
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   align-items: center;
   gap: clamp(32px, 4vw, 60px);
-  padding: 104px var(--pad) 72px;
+  padding: 104px var(--pad) 24px;
   background: var(--bg);
 }
 
@@ -73,16 +73,21 @@
 .top nav a,
 .top .theme-toggle{
   color: var(--t2);
-  padding: 7px 11px;
+  padding: 8px 10px;
   border: 1px solid var(--b2);
   background: rgba(var(--bg-rgb), 0.86);
   backdrop-filter: blur(10px);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   text-decoration: none;
   transition: color 0.18s var(--out), border-color 0.18s;
+}
+
+@media (max-width: 480px) {
+  .top nav{gap: 6px;}
+  .top nav a, .top .theme-toggle{padding: 10px 7px;letter-spacing: .06em;}
 }
 
 .top nav a:hover,
@@ -96,7 +101,7 @@ h1{
   font-weight: 500;
   font-size: clamp(44px, 5vw, 64px);
   line-height: 1.03;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.04em;
   color: var(--text);
 }
 
@@ -105,10 +110,7 @@ h1 .l2{
 }
 
 h1 .l3{
-  background: linear-gradient(90deg, var(--acc), var(--acc2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--acc);
 }
 
 .sub{
@@ -153,12 +155,13 @@ h1 .l3{
 
 .cmd .cp{
   padding: 13px 14px;
+  min-height: 44px;
   border: 0;
   border-left: 1px solid var(--b2);
   background: transparent;
   color: var(--t3);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
@@ -171,7 +174,7 @@ h1 .l3{
 .hint{
   margin: 10px 0 0;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   color: var(--t3);
   line-height: 1.6;
@@ -210,7 +213,7 @@ h1 .l3{
 .ghost{
   color: var(--t2);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   text-decoration: none;
@@ -255,7 +258,7 @@ h1 .l3{
   font-weight: 500;
   font-size: 40px;
   line-height: 1.08;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.04em;
   max-width: 620px;
 }
 
@@ -279,7 +282,7 @@ h1 .l3{
   justify-content: space-between;
   color: var(--t3);
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -310,6 +313,12 @@ h1,.wrap h2{text-wrap:balance}.sub,.lead{text-wrap:pretty}
 .btn{transition:transform .15s ease-out,background-color .15s ease-out}.btn:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media (max-width:860px){.cmd .t{font-size:12px}}
+@media (max-width:480px){
+  .cmd .t{padding-inline:8px}
+  .cmd .cp{padding-inline:9px}
+  .cmd .d{padding-left:10px}
+  .top nav a, .top .theme-toggle, .cta a, .base a{display:inline-flex;min-height:44px;align-items:center;justify-content:center}
+}
 
 .cb .wrap section{padding:80px 0 8px}
 .cb .wrap h2{text-wrap:balance}

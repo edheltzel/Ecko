@@ -7,9 +7,9 @@ import { docsHref, installCommand, installHref, repoHref, siteName } from '../si
 import '../styles/landing/landing.css';
 
 const steps = [
-  { name: 'Agent finishes', text: 'The host adapter catches the turn end and POSTs the completion line.' },
-  { name: 'Ecko speaks', text: 'The local daemon speaks the line so you hear it without watching the terminal.' },
-  { name: 'Needs you', text: 'Supported hosts announce approvals and waits once. Mute is machine-wide, not per session.' },
+  { name: 'Your agent finishes or needs you', text: 'You can hear when a task ends or when a supported agent needs your approval.' },
+  { name: 'The adapter sends a message', text: 'It sends a short line of text to Ecko on your Mac.' },
+  { name: 'You hear the update', text: 'Ecko speaks the line, plays a tone, or does both. Mute applies across sessions.' },
 ];
 const starts = [
   { title: 'Get started', text: 'Install, then hear Hello from Ecko in about two minutes.', href: installHref },
@@ -48,7 +48,6 @@ const pad = (n: number) => String(n).padStart(2, '0');
             <div class="crow"><span class="lab"><b>1</b> Install</span><Cmd command={installCommand} /></div>
           </div>
           <p class="hint">Needs macOS and Bun.</p>
-          <p class="hint">You hear: "Done. Tests pass, three files changed."</p>
           <div class="cta"><a class="btn" href={installHref}>Get started</a><a class="ghost" href={repoHref}>GitHub</a></div>
         </div>
         <RelayHero />
@@ -57,7 +56,6 @@ const pad = (n: number) => String(n).padStart(2, '0');
         <section id="how" aria-labelledby="how-title">
           <div class="lhead">
             <h2 id="how-title">How Ecko works. <span>Three steps.</span></h2>
-            <p class="lead">Agent finishes, Ecko speaks, or the host needs you.</p>
             <p class="lead">Works with Claude Code, Codex, Pi, oh-my-pi, OpenCode, Jcode, Grok, Empryo, or any curl.</p>
           </div>
           <div class="flow flow3">

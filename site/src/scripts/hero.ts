@@ -1,10 +1,14 @@
+import { enablePreviews } from './sound-preview';
+
 const relay = document.querySelector<HTMLElement>('.relay');
 const speaker = relay?.querySelector('.speaker');
 const template = relay?.querySelector('template');
-const toggle = template?.content.querySelector('button');
+const toggle = template?.content.querySelector<HTMLButtonElement>('.motion');
+const panel = template?.content.querySelector('.samples');
 const params = new URLSearchParams(location.search);
 
-if (speaker && template && toggle && params.get('still') !== '1') {
+if (speaker && template && toggle) {
+  const still = params.get('still') === '1';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const fixed = params.has('t');
   const milliseconds = Number(params.get('t')) * 1000;
@@ -43,15 +47,22 @@ if (speaker && template && toggle && params.get('still') !== '1') {
 
   let visible = true;
   let paused = false;
+  const canMove = () => !paused && !reduced.matches && !fixed && !still && visible && !document.hidden;
+  const previews = panel && typeof AudioContext === 'function' ? enablePreviews(panel, speaker, canMove) : null;
+  if (panel && previews) template.after(panel);
+
   const update = () => {
-    if (fixed || reduced.matches) toggle.remove();
+    if (document.hidden) previews?.stop();
+    else previews?.syncMotion();
+    if (fixed || still || reduced.matches) toggle.remove();
     else if (!toggle.isConnected) template.after(toggle);
     for (const animation of animations) {
-      if (fixed) {
+      if (still) animation.cancel();
+      else if (fixed) {
         animation.pause();
         animation.currentTime = frame;
       } else if (reduced.matches) animation.cancel();
-      else if (visible && !document.hidden && !paused) animation.play();
+      else if (canMove()) animation.play();
       else animation.pause();
     }
   };
