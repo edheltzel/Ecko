@@ -32,7 +32,6 @@ public enum AfterDictation: String, Decodable, Sendable { case review, copy, pas
 
 @MainActor
 public protocol InsertionTarget: AnyObject {
-    var isCurrent: Bool { get }
     func insert(_ text: String, valid: () -> Bool) -> Bool
 }
 
@@ -167,14 +166,11 @@ public final class Session {
         notice = ""
         Task { [self] in
             if hold {
-                guard attempt == id else { return }
-                guard origin?.isFrontmost != false else { cancel(); return }
-                if action == .paste { destination = origin?.destination() }
                 try? await Task.sleep(for: .milliseconds(350))
                 guard attempt == id else { return }
                 guard io.input == .held else { cancel(); return }
                 guard origin?.isFrontmost != false else { cancel(); return }
-                if destination?.isCurrent == false { destination = nil }
+                if action == .paste { destination = origin?.destination() }
                 guard io.input == .held, origin?.isFrontmost != false else { cancel(); return }
                 io.activate()
                 for _ in 0..<12 where !io.foreground {

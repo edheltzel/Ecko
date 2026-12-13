@@ -40,8 +40,6 @@ private final class Stub: CaptureIO, DictationOrigin, InsertionTarget {
     var canInsert = true
     var canCopy = true
     var destinations = 0
-    var fieldChanged = false
-    var isCurrent: Bool { !fieldChanged }
     var copies = [String]()
     var insertions = [String]()
     var onRestore: (() -> Void)?
@@ -244,24 +242,31 @@ struct SessionTests {
         if scenario == "menuDismissed" { #expect(session.notice.contains("Copy")) }
     }
 
-    @Test func fieldChangedDuringHoldFallsBackToReview() async throws {
+    @Test(arguments: ["tap", "chord", "hold"])
+    func pasteReadsTheFieldOnlyAfterTheHold(_ gesture: String) async throws {
         let io = Stub()
         io.foreground = false
+        io.canCapture = false
         let session = Session(io: io)
         var prefs = settings
         prefs.afterDictation = .paste
         session.arm(prefs, generation: session.generation, approved: .paste)
         session.begin(hold: true)
-        try await wait { io.destinations == 1 }
-        #expect(session.phase == .holding)
-        io.fieldChanged = true
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(io.destinations == 0)
+        if gesture != "hold" {
+            io.held = false
+            if gesture == "tap" { session.finish() } else { session.cancel() }
+            try await Task.sleep(for: .milliseconds(350))
+            #expect(io.destinations == 0 && io.begins == 0)
+            return
+        }
+        io.canCapture = true
         try await wait { session.phase == .listening }
         session.finish()
         io.result?(.success("hello"))
         try await wait { session.phase == .idle }
-        #expect(io.destinations == 1 && io.restores == 0)
-        #expect(io.insertions.isEmpty && io.copies.isEmpty)
-        #expect(session.text == "hello" && session.notice.contains("Copy"))
+        #expect(io.destinations == 1 && io.insertions == ["hello"])
     }
 
     @Test func clipboardHoldReturnsFocusWithoutReadingTheField() async throws {
