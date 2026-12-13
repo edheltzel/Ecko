@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { idleCapture } from "./playback-reservation";
 import { isCaptureActive, resolveCaptureStatePath } from "./capture-guard";
@@ -38,7 +38,7 @@ function guardPath(path: string): string | null {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       if (lstatSync(head, { throwIfNoEntry: false })) return null;
       const parent = dirname(head);
-      if (parent === head) break;
+      if (parent === head || basename(head) === "..") return null;
       tail.unshift(basename(head));
       head = parent;
     }
@@ -57,14 +57,19 @@ function guardsOverlap(external: string, local: string): boolean {
 }
 
 function load(path: string): Preferences {
+  let fd: number | undefined;
   try {
-    const value = { ...defaults, ...JSON.parse(readFileSync(path, "utf8")) };
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    if (!fstatSync(fd).isFile()) throw new Error("Expected a regular dictation settings file");
+    const value = { ...defaults, ...JSON.parse(readFileSync(fd, "utf8")) };
     if (!validSettings(value) || !Number.isSafeInteger(value.words) || value.words < 0) throw new Error();
     const { shortcut, vocabulary, words, appearance, accent, afterDictation, cleanup } = value;
     return { shortcut, vocabulary, words, appearance, accent, afterDictation, cleanup };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return { ...defaults, shortcut: "rightOption", vocabulary: [], words: 0 };
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
 }
 

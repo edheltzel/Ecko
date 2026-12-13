@@ -230,6 +230,38 @@ test("settings and guard paths stay separate through symlinks and parent travers
   }
 });
 
+test("a pipe at the preferences path cannot hang the settings reader", () => {
+  const dir = mkdtempSync(join(scratch, "pipe-"));
+  const fifo = join(dir, "dictation.json");
+  try {
+    expect(Bun.spawnSync(["mkfifo", fifo]).exitCode).toBe(0);
+    const result = Bun.spawnSync([process.execPath, "-e",
+      `import { dictationRequest } from "./core/dictation";
+       const req = new Request("http://localhost/", { method: "POST", body: "{}", headers: { "Content-Length": "2" } });
+       const response = await dictationRequest(req, true, process.env.ECKO_CONFIG_FILE, () => false);
+       console.log(response.status);`], {
+      cwd: join(import.meta.dir, "../.."), timeout: 3000,
+      env: { ...process.env, ECKO_CONFIG_FILE: join(dir, "config.json"), ECKO_CAPTURE_STATE_PATH: fifo },
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString().trim()).toBe("500");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a missing ancestor cannot mask a future guard alias through parent traversal", async () => {
+  const previous = process.env.ECKO_CAPTURE_STATE_PATH!;
+  const dir = mkdtempSync(join(scratch, "prospective-"));
+  try {
+    symlinkSync(join(dir, "new"), join(dir, "linked"), "dir");
+    process.env.ECKO_CAPTURE_STATE_PATH = dir + "/new/../linked/dictation.json";
+    expect((await direct(join(dir, "new/config.json"), { cleanup: true }, true)).status).toBe(409);
+    expect(existsSync(join(dir, "new"))).toBe(false);
+  } finally {
+    process.env.ECKO_CAPTURE_STATE_PATH = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("an unresolved external guard cannot strand a grant or block settings reads", async () => {
   const previous = process.env.ECKO_CAPTURE_STATE_PATH!;
   const dir = mkdtempSync(join(scratch, "guard-release-"));
