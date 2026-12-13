@@ -68,6 +68,37 @@ describe("readCaptureState - tolerant reads", () => {
   const uPath = join(U, "recording-state.json");
   afterAll(() => rmSync(U, { recursive: true, force: true }));
 
+  for (const route of ["notify", "capture/idle"]) {
+    test.each(["external", "private"])(`/${route} ignores the %s guard pipe without waiting for a writer`, guard => {
+      const home = mkdtempSync(join(U, "pipe-"));
+      const config = join(home, "config.json");
+      const external = join(home, "capture.json");
+      const mode = join(home, "mode.json");
+      writeFileSync(mode, JSON.stringify({ mode: "silent" }));
+      expect(Bun.spawnSync(["mkfifo", guard === "external" ? external : config + ".dictation-capture.json"]).exitCode).toBe(0);
+      const result = Bun.spawnSync([process.execPath, "-e", `
+        const { server, drainNotifications } = await import("./core/server.ts");
+        const route = process.env.TEST_ROUTE;
+        const payload = route === "notify"
+          ? { message: "Ecko Test engaged. Beep, boop, bop.", voice_enabled: true }
+          : { action: "acquire", id: crypto.randomUUID(), pid: process.pid };
+        const response = await fetch("http://127.0.0.1:" + server.port + "/" + route, {
+          method: "POST", headers: { "Content-Type": "application/json", "X-Ecko-Local": "1" },
+          body: JSON.stringify(payload),
+        });
+        await drainNotifications();
+        process.exit(response.status === (route === "notify" ? 202 : 200) ? 0 : 1);
+      `], {
+        cwd: join(import.meta.dir, "../.."), timeout: 3000,
+        env: {
+          HOME: home, PORT: "0", TEST_ROUTE: route, ECKO_CONFIG_FILE: config,
+          ECKO_CAPTURE_STATE_PATH: external, ECKO_MODE_STATE_PATH: mode, ECKO_OSASCRIPT_BIN: "/usr/bin/true",
+        },
+      });
+      expect(result.exitCode).toBe(0);
+    });
+  }
+
   test("missing file ⇒ idle / inactive", () => {
     expect(readCaptureState(join(U, "nope.json"))).toBe("idle");
     expect(isCaptureActive(join(U, "nope.json"))).toBe(false);
