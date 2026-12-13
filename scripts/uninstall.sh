@@ -33,6 +33,9 @@ done
 if [ "$CHECK_ONLY" -eq 0 ]; then
   . "$SCRIPT_DIR/dictation-lock.sh"
   require_dictation_closed
+  if [ -f "$HOME/Library/LaunchAgents/com.ecko.menu.plist" ] || [ -f "$HOME/Library/LaunchAgents/com.echo.menu.plist.migrated-pending" ] || [ -d "$HOME/Library/Application Support/ecko/Ecko.app" ]; then
+    ( . "$SCRIPT_DIR/menubar.sh"; cmd_uninstall )
+  fi
 fi
 
 if [ "$KEEP_REGISTRATIONS" -eq 0 ]; then
@@ -68,10 +71,6 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
     echo "= would preserve persona config: $CONFIG_FILE"
   fi
   exit 0
-fi
-
-if [ -f "$HOME/Library/LaunchAgents/com.ecko.menu.plist" ] || [ -f "$HOME/Library/LaunchAgents/com.echo.menu.plist.migrated-pending" ] || [ -d "$HOME/Library/Application Support/ecko/Ecko.app" ]; then
-  ( . "$SCRIPT_DIR/menubar.sh"; cmd_uninstall )
 fi
 
 if launchctl list 2>/dev/null | grep -E "[[:space:]]${SERVICE_NAME//./\\.}$" >/dev/null 2>&1; then

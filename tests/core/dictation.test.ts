@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, linkSync, readFileSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { dictationRequest } from "../../core/dictation";
 import { idleCapture, captureReservationView, markPlaybackCompleted, releaseCaptureReservationById, trackPlayback } from "../../core/playback-reservation";
 
 const scratch = dirname(process.env.ECKO_CONFIG_FILE!);
@@ -165,4 +166,58 @@ test("expired grants are not renewable and idle cleanup floods are bounded indep
     idleCapture("release", id, pid);
     Date.now = realNow;
   }
+});
+
+test("a rejected release word count keeps the grant for a valid retry", async () => {
+  const owner = attempt();
+  try {
+    expect((await post({ ...owner, action: "acquire" })).status).toBe(200);
+    expect((await post({ ...owner, action: "release", words: -1 })).status).toBe(400);
+    expect(captureReservationView()).toEqual({ held: true });
+    expect((await post({ ...owner, action: "release", words: 0 })).status).toBe(200);
+  } finally { await post({ ...owner, action: "release" }); }
+});
+
+const direct = (config: string, body: object, isSettings = false) => {
+  const text = JSON.stringify(body);
+  return dictationRequest(new Request("http://localhost/", {
+    method: "POST", body: text, headers: { "Content-Type": "application/json", "Content-Length": String(text.length) },
+  }), isSettings, config, () => false);
+};
+
+test("an alias through a missing config folder or a dangling link is refused before acquisition", async () => {
+  const previous = process.env.ECKO_CAPTURE_STATE_PATH!;
+  const dir = mkdtempSync(join(scratch, "alias-"));
+  const real = join(dir, "real");
+  const alias = join(dir, "alias");
+  mkdirSync(real);
+  symlinkSync(real, alias, "dir");
+  symlinkSync(join(dir, "nowhere"), join(dir, "dangling"), "dir");
+  const config = join(real, "missing", "config.json");
+  const statuses = [];
+  try {
+    for (const external of [join(alias, "missing", "config.json.dictation-capture.json"), join(dir, "dangling", "capture.json")]) {
+      process.env.ECKO_CAPTURE_STATE_PATH = external;
+      const owner = attempt();
+      statuses.push((await direct(config, { ...owner, action: "acquire" })).status);
+      await direct(config, { ...owner, action: "release" });
+    }
+    expect(statuses).toEqual([409, 409]);
+    expect(existsSync(join(real, "missing"))).toBe(false);
+  } finally {
+    process.env.ECKO_CAPTURE_STATE_PATH = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("settings storage never overwrites a config file named dictation.json", async () => {
+  const dir = mkdtempSync(join(scratch, "collide-"));
+  const config = join(dir, "dictation.json");
+  writeFileSync(config, '{"PORT":3246}');
+  try {
+    expect((await direct(config, {}, true)).status).toBe(409);
+    expect((await direct(config, { shortcut: "leftControl" }, true)).status).toBe(409);
+    expect((await direct(config, { ...attempt(), action: "release", words: 3 })).status).toBe(409);
+    expect(readFileSync(config, "utf8")).toBe('{"PORT":3246}');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

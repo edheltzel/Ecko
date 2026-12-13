@@ -1,9 +1,9 @@
 // scripts/menubar.sh with stubbed swift, codesign, and launchctl in a scratch
 // HOME. Never builds the real app and never touches a real LaunchAgent.
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const SCRIPT = join(import.meta.dir, "../../scripts/menubar.sh");
 const CLI = join(import.meta.dir, "../../cli/ecko");
@@ -58,7 +58,9 @@ if [ "$1" = print-disabled ]; then echo "$LEGACY_STATE"; fi
 }
 
 function readPlist(path: string): Record<string, unknown> {
-  const parsed = Bun.spawnSync(["python3", "-I", "-c", "import json, plistlib, sys; print(json.dumps(plistlib.load(open(sys.argv[1], 'rb'))))", path]);
+  const python = Bun.which("python3");
+  if (!python) throw new Error("python3 is required to parse the generated Info.plist files in this test; install Python 3 and rerun.");
+  const parsed = Bun.spawnSync([python, "-I", "-c", "import json, plistlib, sys; print(json.dumps(plistlib.load(open(sys.argv[1], 'rb'))))", path]);
   if (parsed.exitCode !== 0) throw new Error(`invalid plist ${path}: ${parsed.stderr.toString()}`);
   return JSON.parse(parsed.stdout.toString());
 }
@@ -216,6 +218,26 @@ describe("scripts/menubar.sh", () => {
     expect((await run(join(REPO, "scripts/uninstall.sh"), ["--keep-registrations"], { ...env, FAIL_UNREGISTER: "1" })).exitCode).not.toBe(0);
     expect(existsSync(plist)).toBe(true);
     expect(existsSync(payload)).toBe(true);
+  });
+
+  test("a failed native menu removal keeps adapter registrations on a default uninstall", async () => {
+    const { home, env, log } = setup();
+    const plist = join(home, "Library/LaunchAgents/com.ecko.plist");
+    const extension = join(home, ".omp/agent/extensions/ecko-voice");
+    mkdirSync(dirname(extension), { recursive: true });
+    mkdirSync(dirname(plist), { recursive: true });
+    writeFileSync(plist, "daemon");
+    symlinkSync(join(REPO, "adapters/omp"), extension);
+    writeFileSync(join(root, "bin/bun"), `#!/bin/bash\necho "bun $*" >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+    expect((await run(SCRIPT, ["install"], env)).exitCode).toBe(0);
+    const result = await run(join(REPO, "scripts/uninstall.sh"), [], { ...env, FAIL_UNREGISTER: "1" });
+    expect(result.exitCode).not.toBe(0);
+    expect(readFileSync(log, "utf8")).not.toContain("remove-adapters.ts");
+    expect(lstatSync(extension).isSymbolicLink()).toBe(true);
+    expect(existsSync(plist)).toBe(true);
+    const check = await run(join(REPO, "scripts/uninstall.sh"), ["--check"], { ...env, FAIL_UNREGISTER: "1" });
+    expect(check.exitCode).toBe(0);
+    expect(readFileSync(log, "utf8")).toContain("remove-adapters.ts omp --check");
   });
 
   test("a failed native registration keeps the old menu agent and bundle", async () => {
