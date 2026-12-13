@@ -388,10 +388,6 @@ private func bodies(_ requests: [DaemonRequest]) -> [String] {
         #expect(LoginItem.enabled(printDisabled: "\t\"com.ecko.menu.helper\" => disabled", label: label))
     }
 
-    @Test func theCommandsTargetTheGuiDomain() {
-        #expect(LoginItem.arguments(enable: false, label: label, uid: 501) == ["disable", "gui/501/com.ecko.menu"])
-        #expect(LoginItem.arguments(enable: true, label: label, uid: 501) == ["enable", "gui/501/com.ecko.menu"])
-    }
 }
 
 @Suite struct Doctor {

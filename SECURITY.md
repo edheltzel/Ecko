@@ -59,6 +59,24 @@ reading the *response*, not sending the request. That reach is an accepted risk 
 single-user local daemon (impact is audio-only; notifications are still processed and
 logged), not an oversight; do not add network exposure without revisiting it.
 
+## Standalone dictation
+
+The menu bar launches a separate, visible Mac app. Only that foreground host requests microphone
+and Speech Recognition permission. Each session requires an explicit grant. The optional passive
+shortcut uses Input Monitoring to detect a held modifier and conflicting input, not to save keys.
+The app requires on-device recognition. Audio and live levels stay in memory. Optional punctuation
+cleanup uses a fresh on-device Apple model session with final text only. Ecko stores no transcript.
+Copy replaces the clipboard, where other apps and Universal Clipboard may access it. Automatic
+copy or insertion needs a separate, local per-session opt-in. Only a global hold may target the
+original editable field through Accessibility, after verifying its app, window, element and
+selection range. Ecko refuses secure input, never sends keystrokes, and falls back to review on
+failure. The destination app controls what happens to inserted text.
+
+The [dictation endpoints](docs/http-api.md#dictation) trust local processes like other dashboard
+controls. They cannot start recording or authorize delivery. Local processes can read and change dictation
+settings, reserve an idle queue, or influence usage totals. Do not enter secrets as vocabulary.
+The app writes its own PID guard only at a locally resolved path, never to a path chosen by a peer.
+
 ## Voice ask (`ecko-converse`)
 
 The optional voice-ask capability adds a microphone to the picture, so it gets its own

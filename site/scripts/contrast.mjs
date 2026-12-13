@@ -9,7 +9,8 @@ let browser;
 function measure(focusOnly = false) {
   const parse = (value) => {
     const parts = value.match(/[\d.]+/g).map(Number);
-    return { rgb: parts.slice(0, 3), alpha: parts[3] ?? 1 };
+    const scale = value.startsWith('color(srgb ') ? 255 : 1;
+    return { rgb: parts.slice(0, 3).map((v) => v * scale), alpha: parts[3] ?? 1 };
   };
   const over = (fg, bg) => fg.rgb.map((v, i) => v * fg.alpha + bg[i] * (1 - fg.alpha));
   const background = (el) => {
@@ -50,14 +51,17 @@ function measure(focusOnly = false) {
       rows.push({ label: text.textContent.trim(), min: 4.5,
         ratio: colors.length ? Math.min(...colors.map((fg) => contrast(over(fg, bg), bg))) : 0 });
     }
-    for (const el of document.querySelectorAll('.node')) {
-      const bg = background(el.parentElement);
-      rows.push({ label: `step border: ${el.textContent}`, min: 3,
-        ratio: contrast(over(parse(getComputedStyle(el).borderTopColor), bg), bg) });
+    const markers = document.querySelectorAll('section[aria-labelledby="how"] .cell__top > span');
+    if (markers.length !== 4) throw new Error('Expected four step numbers');
+    for (const el of markers) {
+      const bg = background(el);
+      rows.push({ label: `step number: ${el.textContent}`, min: 4.5,
+        ratio: el.checkVisibility() ? contrast(over(parse(getComputedStyle(el).color), bg), bg) : 0 });
     }
   }
 
-  return { background: parse(getComputedStyle(document.documentElement).backgroundColor).rgb, rows };
+  const root = getComputedStyle(document.documentElement);
+  return { background: parse(root.backgroundColor).rgb, scheme: root.colorScheme, rows };
 }
 
 try {
@@ -77,6 +81,7 @@ try {
           const label = `system=${system} saved=${saved || 'none'} js=${javaScriptEnabled}`;
           const result = await page.evaluate(measure);
           assert.deepEqual(result.background, backgrounds[expected], `${label}: rendered theme`);
+          assert.equal(result.scheme, expected, `${label}: browser color scheme`);
           assert.ok(result.rows.length > 0, `${label}: rendered content`);
           const controls = await page.locator('a[href], button').count();
           for (let i = 0; i < controls; i++) {

@@ -35,6 +35,7 @@ through `cli/ecko uninstall`. npm examples use `npx ecko-cli` from 1.0.3; older
 - `.agents/atlas/` may hold disposable local artifacts and worktrees only. Promote anything a
   future contributor needs into `docs/` and link it from the owning plan or handoff.
 - Name handoffs `YYYY-MM-DD-HHMMSS-handoff-<slug>.md` and report the final repository path.
+- Keep standalone Mac dictation controls, local cleanup, delivery consent and privacy limits in [mute-dashboard.md](mute-dashboard.md#dictation), not in the host voice-ask instructions. Its reservation and settings endpoints belong in [http-api.md](http-api.md).
 - Guides listed in `site/src/docs.ts` are published at https://ecko.edheltzel.codes/docs/ straight
   from these files at build time; the file here is the only copy. Keep them GitHub-friendly (no
   frontmatter, one `#` title, relative links and images) and never add site-only syntax. Renaming,

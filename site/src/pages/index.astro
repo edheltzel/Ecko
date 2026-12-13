@@ -4,12 +4,24 @@ import ThemeToggle from '../components/landing/ThemeToggle.astro';
 import Cmd from '../components/landing/Cmd.astro';
 import RelayHero from '../components/landing/RelayHero.astro';
 import { docsHref, installCommand, installHref, repoHref, siteName } from '../site';
-import '../styles/landing/landing.css';
+import SiteHeader from '../../../design/patterns/astro/SiteHeader.astro';
+import Hero from '../../../design/patterns/astro/Hero.astro';
+import Section from '../../../design/patterns/astro/Section.astro';
+import Cells from '../../../design/patterns/astro/Cells.astro';
+import Closing from '../../../design/patterns/astro/Closing.astro';
+import SiteFooter from '../../../design/patterns/astro/SiteFooter.astro';
 
+const nav = [
+  { href: '#how', label: 'How it works' },
+  { href: '#control', label: 'Controls' },
+  { href: '#start', label: 'Docs' },
+  { href: '#privacy', label: 'Privacy' },
+];
 const steps = [
-  { name: 'Your agent finishes or needs you', text: 'You can hear when a task ends or when a supported agent needs your approval.' },
-  { name: 'The adapter sends a message', text: 'It sends a short line of text to Ecko on your Mac.' },
-  { name: 'You hear the update', text: 'Ecko speaks the line, plays a tone, or does both. Mute applies across sessions.' },
+  { title: 'Your agent finishes or needs you', body: 'You can hear when a task ends or when a supported agent needs your approval.' },
+  { title: 'The adapter sends a message', body: 'It sends a short line of text to Ecko on your Mac.' },
+  { title: 'Ecko checks your settings', body: 'Mute applies across sessions.' },
+  { title: 'You hear the update', body: 'Ecko speaks the line, plays a tone, or does both.' },
 ];
 const starts = [
   { title: 'Get started', text: 'Install, then hear Hello from Ecko in about two minutes.', href: installHref },
@@ -25,85 +37,94 @@ const controls = [
   { title: 'Banners your way', text: 'Turn macOS banners off and on, and see if the last one was delivered. Or opt in to show them in your terminal instead.', cmd: 'cli/ecko banner off', href: '/docs/configuration/' },
   { title: 'Snooze that gives back', text: 'A snooze ends on the mute you had before it, so a microphone mute survives a 30-minute snooze.', cmd: 'cli/ecko mute 30m', href: '/docs/mute-dashboard/#mute' },
 ];
+const privacy = [
+  { title: 'Speech providers', body: 'The daemon runs on your Mac. Edge TTS sends the text to Microsoft to generate speech.' },
+  { title: 'Microphone access', body: 'Voice ask needs your permission. Your agent records a single reply and transcribes it on your Mac.' },
+];
 const pad = (n: number) => String(n).padStart(2, '0');
 ---
 
 <Base>
-  <div class="cb">
-    <a class="skip" href="#content">Skip to content</a>
-    <main id="content">
-      <div class="stage" id="stage">
-        <header class="top">
-          <a class="word" href="/"><i></i>{siteName}</a>
-          <nav class="mono" aria-label="Primary">
-            <a href={docsHref}>Docs</a>
+  <a class="btn-primary skip" href="#content">Skip to content</a>
+  <SiteHeader nav={nav}>
+    <a slot="brand" class="wordmark word" href="/"><i></i>{siteName}</a>
+    <Fragment slot="actions">
+      <ThemeToggle />
+      <a class="btn-primary" href={installHref}>Get started</a>
+    </Fragment>
+  </SiteHeader>
+  <main id="content">
+    <Hero eyebrow="Voice for coding agents on macOS">
+      <Fragment slot="title"><span class="headline">Hear your agents.</span><br />Install once.</Fragment>
+      <Fragment slot="lede">Ecko speaks when a coding agent finishes its turn or is waiting on you. One local daemon on your Mac.</Fragment>
+      <Fragment slot="cta">
+        <a class="btn-primary btn-lg" href={installHref}>Get started</a>
+        <a class="btn btn-lg" href="#how">How it works</a>
+      </Fragment>
+      <div slot="art" class="stage" id="stage">
+        <div class="install" id="install">
+          <p class="eyebrow eyebrow--ink">Install</p>
+          <Cmd command={installCommand} />
+          <div class="requirements">
+            <span>Needs macOS and Bun.</span>
             <a href={repoHref}>GitHub</a>
-            <ThemeToggle />
-          </nav>
-        </header>
-        <div class="copy" id="install">
-          <h1>Hear your agents.<br /><span class="l2">Install</span> <span class="l3">once.</span></h1>
-          <p class="sub">Ecko speaks when a coding agent finishes its turn or is waiting on you. One local daemon on your Mac.</p>
-          <div class="console">
-            <div class="crow"><span class="lab"><b>1</b> Install</span><Cmd command={installCommand} /></div>
           </div>
-          <p class="hint">Needs macOS and Bun.</p>
-          <div class="cta"><a class="btn" href={installHref}>Get started</a><a class="ghost" href={repoHref}>GitHub</a></div>
         </div>
         <RelayHero />
       </div>
-      <div class="wrap">
-        <section id="how" aria-labelledby="how-title">
-          <div class="lhead">
-            <h2 id="how-title">How Ecko works. <span>Three steps.</span></h2>
-            <p class="lead">Works with Claude Code, Codex, Pi, oh-my-pi, OpenCode, Jcode, Grok, Empryo, or any curl.</p>
-          </div>
-          <div class="flow flow3">
-            <ol class="track">
-              {steps.map((s, i) => (
-                <li class="fs" style={`--i:${i}`}>
-                  <span class="node" aria-hidden="true">{pad(i + 1)}</span>
-                  <article class="fc">
-                    <span class="fic" aria-hidden="true">
-                      <img class="icd" src={`/loop/icon-${pad(i + 1)}-d.png`} alt="" width="26" height="26" />
-                      <img class="icl" src={`/loop/icon-${pad(i + 1)}-l.png`} alt="" width="26" height="26" />
-                    </span>
-                    <div class="fb">
-                      <h3>{s.name}</h3>
-                      <p>{s.text}</p>
-                    </div>
-                  </article>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-        <section id="control" aria-labelledby="control-title">
-          <div class="lhead">
-            <h2 id="control-title">Stay in control. <span>From anywhere.</span></h2>
-            <p class="lead">Mute, snooze, and switch how Ecko reaches you from the menu bar, the dashboard, or the CLI. They all stay in sync.</p>
-          </div>
-          <ul class="feats">
-            {controls.map((c) => (
-              <li><a class="ft" href={c.href}><b>{c.title}</b><span class="shd">{c.text}</span><code>{c.cmd}</code><i aria-hidden="true">→</i></a></li>
-            ))}
-          </ul>
-        </section>
-        <section aria-labelledby="start-title">
-          <h2 id="start-title">Docs and install</h2>
-          <div class="shs">
-            {starts.map((s, i) => (
-              <a class="sh" href={s.href}><span class="shn">{pad(i + 1)}</span><b>{s.title}</b><span class="shd">{s.text}</span><i aria-hidden="true">→</i></a>
-            ))}
-          </div>
-        </section>
+    </Hero>
+    <Section
+      n="01"
+      id="how"
+      title="How Ecko works."
+      lede="Works with Claude Code, Codex, Pi, oh-my-pi, OpenCode, Jcode, Grok, Empryo, or any curl."
+    >
+      <Cells items={steps} />
+    </Section>
+    <Section
+      n="02"
+      id="control"
+      title="Stay in control. From anywhere."
+      lede="Mute, snooze, and switch how Ecko reaches you from the menu bar, the dashboard, or the CLI. They all stay in sync."
+    >
+      <div class="panel rows controls">
+        {controls.map((c) => (
+          <a href={c.href}>
+            <h3>{c.title}</h3>
+            <p>{c.text}</p>
+            <code class="mono">{c.cmd}</code>
+            <span aria-hidden="true">→</span>
+          </a>
+        ))}
       </div>
-    </main>
-    <footer class="base">
-      <span>Ecko is built by Ed Heltzel. Work in progress.</span>
-      <nav aria-label="Footer"><a href={docsHref}>Docs</a><a href={repoHref}>GitHub</a></nav>
-    </footer>
-  </div>
+    </Section>
+    <Section n="03" id="start" title="Docs and install" lede="Choose a guide or browse the full reference.">
+      <div class="cells cells--4 guides">
+        {starts.map((s, i) => (
+          <div class="cell">
+            <div class="cell__top">{pad(i + 1)}<span aria-hidden="true">→</span></div>
+            <h3><a href={s.href}>{s.title}</a></h3>
+            <p>{s.text}</p>
+          </div>
+        ))}
+      </div>
+    </Section>
+    <Section n="04" id="privacy" title="What stays on your Mac?" lede="Speech and voice ask handle your words differently.">
+      <Cells items={privacy} columns={2} mark="section" />
+      <a class="btn" href="/docs/security/">Read the security model</a>
+    </Section>
+    <div class="column section">
+      <Closing line="Hear your agents. Install once.">
+        <a class="btn-primary btn-lg" href={installHref}>Get started</a>
+      </Closing>
+    </div>
+  </main>
+  <SiteFooter>
+    <a slot="brand" class="wordmark word" href="/"><i></i>{siteName}</a>
+    Ecko is built by Ed Heltzel. Work in progress.
+    <a href={docsHref}>Docs</a>
+    <a href={repoHref}>GitHub</a>
+  </SiteFooter>
 </Base>
 
 <script>

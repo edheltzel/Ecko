@@ -141,6 +141,9 @@ struct FooterBar: View {
             StateDot(tone: model.presentation.footer.tone, size: 6)
             Text(model.presentation.footer.link)
             Spacer()
+            Button("Dictate", systemImage: "mic", action: model.openDictation)
+                .controlSize(.small)
+                .help("Open a private dictation session to review and copy text")
             Menu {
                 Button("Open Dashboard", action: model.openDashboard)
                     .disabled(!model.presentation.dashboardEnabled)
