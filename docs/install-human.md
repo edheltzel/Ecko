@@ -311,7 +311,7 @@ This removes the neutral LaunchAgent and the staged daemon payload (durable daem
 preserving logs, your persona config, and repo files. Prefer `bash scripts/stop.sh` if you
 only want `com.ecko` down until the next `scripts/start.sh`.
 
-It does **not** remove adapter registrations - they survive uninstall, and there is no deregistration tool, so remove them by hand before deleting the repo directory. Which entries, and where: `docs/operations.md`.
+It also removes Ecko's host registrations unless you pass `--keep-registrations`. What it removes, and in what order: [operations.md](operations.md#uninstall).
 
 ## Operations
 
