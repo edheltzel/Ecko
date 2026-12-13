@@ -46,6 +46,8 @@ one static [Nimbus](https://nimbus-docs.com) (Astro) build. Migrated from `edhel
 - A page's URL is its `id` in `src/docs.ts`. Renaming one needs a `public/_redirects` entry.
 - Theme choice is shared across landing and docs through `localStorage["ecko-theme"]`; the pre-paint scripts move a saved `echo-theme` to it.
 - The speaker in `src/components/landing/RelayHero.astro` illustrates notification playback, not live status. It renders without JavaScript. `hero.ts` respects reduced motion and pauses offscreen. `?still=1` shows the static art; `?t=1.3` freezes the animation at 1.3 seconds.
+- The speaker loads local samples only on demand, never on load or hover. Pausing the illustration does not cut off speech. Keep all playback independent of live providers and the daemon. Keep the visible key faces compact and the buttons at least 44px tall.
+- In `src/components/landing/sounds/`, Request, Update and Done copy `request.wav`, `generic.wav` and `done.wav` from `core/sounds/`. The UK voice MP3s were generated offline with [Kokoro v1.0](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1) via `kokoro-onnx` 0.6.1, `en-gb`, `bf_emma` (1×) and `bm_lewis` (1.05×). Keep both clips in sync with `#voice-line` and the files out of the initial page request.
 
 ## Speaker artwork
 

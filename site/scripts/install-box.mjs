@@ -30,6 +30,8 @@ function serve(dir) {
         '.css': 'text/css',
         '.js': 'text/javascript',
         '.svg': 'image/svg+xml',
+        '.wav': 'audio/wav',
+        '.mp3': 'audio/mpeg',
         '.woff2': 'font/woff2',
         '.xml': 'application/xml',
       };
@@ -49,7 +51,7 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({
   executablePath: chrome,
-  args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--mute-audio'],
 });
 
 let failed = false;
@@ -60,6 +62,10 @@ const context = await browser.newContext({
   deviceScaleFactor: 1,
 });
 const page = await context.newPage();
+const sounds = [];
+page.on('request', (request) => {
+  if (/\.(wav|mp3)$/.test(request.url())) sounds.push(request.url());
+});
 await page.goto(base + '/', { waitUntil: 'load' });
 await page.evaluate(() => document.fonts.ready);
 
@@ -134,6 +140,56 @@ try {
 } catch (error) {
   failed = true;
   lines.push('FAIL speaker: ' + error.message);
+}
+
+try {
+  await page.goto(base + '/');
+  const preview = page.getByRole('button', { name: 'Play Done sound' });
+  await preview.scrollIntoViewIfNeeded({ timeout: 3000 });
+  if (sounds.length) throw new Error('loaded audio before a gesture');
+  await preview.press('Enter');
+  await page.waitForFunction(
+    () => document.querySelector('.ripple')?.getAnimations().some((track) => track.effect.getTiming().iterations === 1),
+    null,
+    { timeout: 3000 },
+  );
+  await preview.waitFor({ timeout: 3000 });
+  if (sounds.length !== 1 || !sounds[0].startsWith(base + '/')) throw new Error('expected one local sample');
+  const emma = page.getByRole('button', { name: 'Play Emma voice' });
+  const lewis = page.getByRole('button', { name: 'Play Lewis voice' });
+  await emma.press('Enter', { timeout: 3000 });
+  await page.waitForFunction(
+    () => document.querySelector('.ripple')?.getAnimations().some((track) => track.effect.getTiming().duration > 2000),
+    null,
+    { timeout: 3000 },
+  );
+  await page.getByRole('button', { name: 'Pause illustration' }).click({ timeout: 3000 });
+  if (!(await page.getByRole('button', { name: 'Stop Emma voice' }).isVisible())) {
+    throw new Error('pausing the illustration stopped the voice');
+  }
+  await lewis.click({ timeout: 3000 });
+  await page.getByRole('button', { name: 'Stop Lewis voice' }).waitFor({ timeout: 3000 });
+  await emma.waitFor({ timeout: 3000 });
+  await lewis.waitFor({ timeout: 5500 });
+  if (await page.locator('.sound-error').textContent()) throw new Error('voice preview failed');
+  if (sounds.length !== 3 || sounds.some((url) => !url.startsWith(base + '/'))) {
+    throw new Error('the two voice previews must use local files');
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const label of ['Request', 'Update']) {
+    const pad = page.getByRole('button', { name: 'Play ' + label + ' sound' });
+    await pad.click({ timeout: 3000 });
+    await pad.waitFor({ timeout: 3000 });
+    if (await page.locator('.sound-error').textContent()) throw new Error(label + ' sample failed');
+  }
+  if (await page.locator('.speaker').evaluate((el) => el.getAnimations({ subtree: true }).length)) {
+    throw new Error('the sample moved the speaker under reduced motion');
+  }
+  if (new Set(sounds).size !== 5) throw new Error('expected two voices and three tones');
+  lines.push('ok   two voices and three tones wait for a gesture, drive the speaker and respect reduced motion');
+} catch (error) {
+  failed = true;
+  lines.push('FAIL sounds: ' + error.message);
 }
 
 await browser.close();
