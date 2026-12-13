@@ -93,11 +93,9 @@ verify it is absent from `launchctl list` using a here-string (no early-exit gre
 the attempt. Restore those jobs before the rollback health check and allow the restored daemon to start. If removal cannot be verified, leave Echo stopped and print recovery commands.
 
 ## Development workflow
-This checkout is a GitButler workspace (`but`). Use `but` for git writes. Never push `master`.
 
-- Validate changes autonomously with `no-mistakes axi run --yes --intent "<full user intent and decisions>"`. If the 8m wait times out, rerun `no-mistakes axi run` to reattach, not as a failure. Follow `branch_sync.next_action`.
-- Stop only for protected-path or test-unvalidated-work refusals or a real ask-user product decision.
-- Run from a plain clone with the feature branch checked out because GitButler's workspace branch hides feature branches from the gate. Do not use it for a promotion PR into `master`: the pipeline rebases onto its base and breaks the required merge commit.
+Use plain Git for branches, commits and pushes. Never push directly to `master`.
+Branch from current `master` and target `master` directly with the PR.
 
 ```bash
 bun install                 # links @ecko/shared into each adapter package (required)
