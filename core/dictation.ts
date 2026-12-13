@@ -1,5 +1,5 @@
 import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { idleCapture } from "./playback-reservation";
 import { isCaptureActive, resolveCaptureStatePath } from "./capture-guard";
 import { isMicMuted } from "./mute";
@@ -28,7 +28,7 @@ function validSettings(value: any): boolean {
 }
 
 function guardPath(path: string): string | null {
-  let head = resolve(path);
+  let head = path;
   const tail: string[] = [];
   for (;;) {
     try {
@@ -89,7 +89,8 @@ export async function dictationRequest(req: Request, settings: boolean, config: 
   const data = await req.json().catch(() => null);
   if (!data || typeof data !== "object" || Array.isArray(data)) return invalid();
   try {
-    if (guardsOverlap(path, config)) return conflict();
+    const external = resolveCaptureStatePath();
+    if (guardsOverlap(path, config) || (external && guardsOverlap(path, external))) return conflict();
     if (settings) {
       const value = load(path);
       if (Object.keys(data).length) {
@@ -116,7 +117,6 @@ export async function dictationRequest(req: Request, settings: boolean, config: 
       return reply({ id });
     }
     const guard = config + ".dictation-capture.json";
-    const external = resolveCaptureStatePath();
     if (!external || guardsOverlap(external, guard) || isMicMuted() || isCaptureActive(external) ||
         (action === "acquire" && (busy() || isCaptureActive(guard)))) return conflict();
     const expires = idleCapture(action, id, pid);

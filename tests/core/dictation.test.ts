@@ -210,6 +210,26 @@ test("an alias through a missing config folder or a dangling link is refused bef
   }
 });
 
+test("settings and guard paths stay separate through symlinks and parent traversal", async () => {
+  const previous = process.env.ECKO_CAPTURE_STATE_PATH!;
+  const dir = mkdtempSync(join(scratch, "external-"));
+  const config = join(dir, "real", "config.json");
+  const owner = attempt();
+  try {
+    mkdirSync(join(dir, "real", "child"), { recursive: true });
+    symlinkSync(join(dir, "real", "child"), join(dir, "alias"), "dir");
+    process.env.ECKO_CAPTURE_STATE_PATH = join(dir, "real", "dictation.json");
+    expect((await direct(config, { cleanup: true }, true)).status).toBe(409);
+    expect(existsSync(process.env.ECKO_CAPTURE_STATE_PATH)).toBe(false);
+    process.env.ECKO_CAPTURE_STATE_PATH = dir + "/alias/../config.json.dictation-capture.json";
+    expect((await direct(config, { ...owner, action: "acquire" })).status).toBe(409);
+  } finally {
+    process.env.ECKO_CAPTURE_STATE_PATH = previous;
+    await direct(config, { ...owner, action: "release" });
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("settings storage never overwrites a config file named dictation.json", async () => {
   const dir = mkdtempSync(join(scratch, "collide-"));
   const config = join(dir, "dictation.json");
