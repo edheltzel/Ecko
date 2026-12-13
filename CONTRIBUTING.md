@@ -17,7 +17,7 @@ your change, say so in the PR rather than silently widening scope.
 - The [pull request checks](#pull-requests) must pass before a PR is ready.
 - Tests never touch the installed daemon on `:3246`. Isolated ports only.
 - One concern per PR. Release metadata (`package.json` version, generated
-  `CHANGELOG.md`, tags) belongs on a promotion/release change, not a feature branch.
+  `CHANGELOG.md`, tags) belongs on a release change, not a feature branch.
 - The live operator install is off limits. Do not restart, retarget, or speak through
   the running LaunchAgent to "check your work."
 
@@ -52,7 +52,7 @@ subject. One concern per commit when the history will be reviewed as-is.
 
 ## Pull requests
 
-1. Branch from the current integration branch.
+1. Branch from current `master` and open the PR directly against `master`.
 2. One concern. Link the issue.
 3. Add or update tests when behavior changes. A new observable contract needs a test
    that would fail if the contract were broken.
@@ -73,10 +73,7 @@ check. Direct pushes are still possible; do not use them.
 
 Never push directly to `master`. Open a PR. Ed owns merges.
 
-Release flow - version bump, generated changelog, promotion into `master`
-(merge commit, never squash), tag `vX.Y.Z`, GitHub release - lives in
-[`AGENTS.md`](AGENTS.md) under *Release & versioning*. Read it before preparing a
-release. After a squash promotion, restore the source branch as an ancestor of `master` immediately.
+See [Release & versioning in AGENTS.md](AGENTS.md#release--versioning) before preparing a release.
 
 ## Issue filing
 

@@ -13,7 +13,4 @@ public enum LoginItem {
         return true
     }
 
-    public static func arguments(enable: Bool, label: String = label, uid: UInt32) -> [String] {
-        [enable ? "enable" : "disable", "gui/\(uid)/\(label)"]
-    }
 }

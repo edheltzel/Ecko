@@ -11,6 +11,25 @@ For daemon configuration edits, follow
 [Which config changes need a re-stage](operations.md#which-config-changes-need-a-re-stage).
 Start a new host session after changing its `daidentity` or the global voice fallback.
 
+## Edit a durable voice file
+
+In the menu bar, open **Settings → Voice**. **Browse voices** opens [Microsoft’s voice catalog](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts#text-to-speech).
+Edge supports a subset. **List options** opens [edge-tts’s command-line guide](https://github.com/rany2/edge-tts#command-line); run `edge-tts --list-voices` for the live list of exact names.
+
+**Edit config.json** opens your Ecko settings in the Mac’s preferred editor for that document, falling back to TextEdit. Change `ECKO_VOICE_PERSONA_NAME` and `ECKO_VOICE_ID` there for the global fallback; start a new host session after saving. Named persona mappings belong in a separate voice file.
+
+To customize mappings when using the installed defaults:
+
+1. Make an independent, user-owned copy, not a hard link. The following does not overwrite an existing voice file:
+
+   ```bash
+   mkdir -p "$HOME/.config/ecko"
+   cp -n "$HOME/Library/Application Support/ecko/payload/current/core/voices.json" "$HOME/.config/ecko/voices.json"
+   ```
+
+2. In `config.json`, set `VOICES_PATH` to that file’s **absolute path**, preserving your other keys. Do not use `~` or `$HOME` inside JSON. If the settings file does not exist, create a JSON object at `~/.config/ecko/config.json`. If you already use a custom file via legacy settings, set its absolute path instead of copying the defaults.
+3. Reopen **Settings → Voice**. **Edit voice file** opens the configured file, never the installed payload. Change `identity.edgetts.voice` for the default or `agents.<key>.edgetts.voice` for a persona. Run `cli/ecko restart` when you are ready to load the saved file. The menu never restarts Ecko or rewrites your settings.
+
 ## How a `voice_id` resolves
 
 Voices live in `core/voices.json`: `identity` is the default ("Atlas") voice, and each

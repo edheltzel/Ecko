@@ -51,11 +51,7 @@ struct Row<Trailing: View>: View {
                             .lineLimit(1)
                             .accessibilityHidden(titleIsLabel)
                         if let info {
-                            Image(systemName: "info.circle")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                                .help(info)
-                                .accessibilityHidden(true)
+                            InfoButton(title: title, info: info)
                         }
                     }
                     if let detail {
@@ -75,6 +71,54 @@ struct Row<Trailing: View>: View {
             if divider {
                 Divider().padding(.leading, 10)
             }
+        }
+    }
+}
+
+@Observable
+final class PanelHelp {
+    var active: Namespace.ID?
+}
+
+private struct InfoButton: View {
+    let title: String
+    let info: String
+    @Environment(PanelHelp.self) private var help
+    @Namespace private var id
+    @FocusState private var focused: Bool
+
+    private var showingInfo: Binding<Bool> {
+        Binding(get: { help.active == id }, set: { show in
+            if show { help.active = id }
+            else if help.active == id { help.active = nil }
+        })
+    }
+
+    var body: some View {
+        Button {
+            showingInfo.wrappedValue.toggle()
+        } label: {
+            Image(systemName: "info.circle")
+                .foregroundStyle(.secondary)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable()
+        .focused($focused)
+        .onKeyPress(keys: [.space, .return]) { _ in
+            showingInfo.wrappedValue.toggle()
+            return .handled
+        }
+        .onChange(of: focused) { if !focused { showingInfo.wrappedValue = false } }
+        .onDisappear { showingInfo.wrappedValue = false }
+        .accessibilityLabel("About \(title)")
+        .help(info)
+        .popover(isPresented: showingInfo) {
+            Text(info)
+                .frame(width: 220, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(12)
         }
     }
 }

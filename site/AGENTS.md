@@ -44,6 +44,7 @@ one static [Nimbus](https://nimbus-docs.com) (Astro) build. Migrated from `edhel
 - Docs stay GitHub-friendly: no frontmatter, relative links, one `#` title. The loader adapts
   them; never add site-only syntax to the Markdown.
 - A page's URL is its `id` in `src/docs.ts`. Renaming one needs a `public/_redirects` entry.
+- [DESIGN.md](../DESIGN.md) defines the landing layout and the Nimbus token mapping. Import the shared Astro components and CSS from [design/patterns](../design/patterns/README.md). Change the skin in tokens only, never in patterns.css. Keep the existing pre-paint theme migration and the finished speaker intact. [design/index.html](../design/index.html) shows the patterns and drift audit locally.
 - Theme choice is shared across landing and docs through `localStorage["ecko-theme"]`; the pre-paint scripts move a saved `echo-theme` to it.
 - The speaker in `src/components/landing/RelayHero.astro` illustrates notification playback, not live status. It renders without JavaScript. `hero.ts` respects reduced motion and pauses offscreen. `?still=1` shows the static art; `?t=1.3` freezes the animation at 1.3 seconds.
 - The speaker loads local samples only on demand, never on load or hover. Pausing the illustration does not cut off speech. Keep all playback independent of live providers and the daemon. Keep the visible key faces compact and the buttons at least 44px tall.

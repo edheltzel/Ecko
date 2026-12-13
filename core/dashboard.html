@@ -35,7 +35,7 @@
   .theme{display:flex;gap:var(--s2);align-items:center}
   .theme select{-webkit-appearance:none;appearance:none;background-color:var(--card);background-image:linear-gradient(45deg,transparent 50%,var(--m) 50%),linear-gradient(135deg,var(--m) 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat;border:1px solid var(--b);border-radius:var(--r2);padding:0 34px 0 var(--s3);font-size:13px;line-height:18px;font-weight:500;min-height:38px;cursor:pointer}
   .theme select:hover{border-color:var(--f)}
-  button,input,select{font:inherit;color:var(--t)}
+  button,input,select,textarea{font:inherit;color:var(--t)}
   input{caret-color:var(--pri);accent-color:var(--pri)}
   ::selection{background:var(--pri);color:var(--pt)}
   button{cursor:pointer}
@@ -102,6 +102,25 @@
   .row{display:flex;gap:var(--s3);margin-bottom:var(--s3);flex-wrap:wrap;align-items:flex-end}.f{flex:1;min-width:140px}
   .inp{width:100%;background:var(--in);border:1px solid var(--b);border-radius:var(--r1);padding:var(--s2) var(--s3);min-height:40px}
   .inp[aria-invalid="true"]{border-color:var(--err)}
+  .island-options{margin:var(--s5) 0 0;padding:0;border:0;min-width:0}
+  .island-options legend{padding:0;font-weight:600}
+  .island-previews{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,216px),1fr));gap:var(--s2);margin:var(--s3) 0}
+  .island-stage{display:grid;justify-items:center;gap:var(--s2);padding:var(--s4) 0 var(--s2);border-radius:var(--r2);background:linear-gradient(125deg,#e0e9ef,#eae6f6);color:#3b4558;font-size:12px}
+  .island-stage.night{background:linear-gradient(125deg,#151f2f,#362b46);color:#e2e9f0}
+  .island{display:flex;align-items:center;justify-content:space-between;width:204px;max-width:100%;height:54px;padding:0 10px;border-radius:27px;box-shadow:inset 0 0 0 1px currentColor,0 5px 14px #14192625;color:var(--ink);font:600 11px/13px -apple-system,system-ui,sans-serif;text-align:center}
+  .island span{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:16px;background:color-mix(in srgb,currentColor 9%,transparent)}
+  .island span:last-child{color:var(--check);background:var(--tint)}
+  .island b:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#ff453a;margin:0 5px 1px 0}
+  .island i{display:flex;align-items:center;gap:2px;height:18px;margin-top:3px}
+  .island em{background:var(--tint);width:3px;border-radius:3px}
+  .island-options .colors{display:flex;flex-wrap:wrap;gap:var(--s1)}
+  .colors label{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:36px;padding:0 8px;font-size:12px;border:1px solid var(--b);border-radius:var(--r1)}
+  .colors label:has(:checked){border-color:var(--t);background:var(--sel)}
+  .colors input{accent-color:var(--swatch);margin:0;width:15px;height:15px;border-radius:50%;appearance:none;background:var(--swatch);box-shadow:inset 0 0 0 1px #80808060}
+  .colors input:checked{border:3px solid var(--card);outline:1px solid var(--t)}
+  .colors label:has(:focus-visible){outline:2px solid var(--pri);outline-offset:2px}
+  @media (forced-colors:active){.colors input{appearance:auto}}
+  @media (prefers-contrast:no-preference){.island{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 16%,transparent),0 5px 14px #14192625}}
   .res{padding:var(--s3);border-radius:var(--r1);background:var(--in);border:1px solid var(--b);margin:var(--s3) 0}
   .res b{font-weight:600}
   .err{color:var(--err);font-size:13px;line-height:18px;font-weight:500;margin:var(--s3) 0}
@@ -192,9 +211,53 @@
     <button type="button" class="sw" role="switch" aria-checked="false" data-switch="feedback" data-live aria-labelledby="n-feedback" aria-describedby="d-feedback why-feedback"><span class="track"><span class="knob"></span></span><span class="state" aria-hidden="true">Off</span></button>
   </div>
   <div class="set">
-    <div class="set-text"><div class="name" id="n-mic">Voice-ask microphone</div><div class="desc" id="d-mic">Lets an agent ask you a question out loud and hear your answer. macOS microphone permission is separate.</div></div>
+    <div class="set-text"><div class="name" id="n-mic">Microphone</div><div class="desc" id="d-mic">Allows voice replies and dictation. Each still needs your consent and macOS permission.</div></div>
     <button type="button" class="sw" role="switch" aria-checked="false" id="mic" data-live aria-labelledby="n-mic" aria-describedby="d-mic"><span class="track"><span class="knob"></span></span><span class="state" aria-hidden="true">Off</span></button>
   </div>
+</section>
+
+<section class="c" aria-labelledby="h-dictation">
+  <h2 id="h-dictation">Dictation</h2>
+  <p class="cap sub">From the Mac menu bar, choose Dictate. Arm a session, hold until you see Listening, then speak. Release to finish. Choose what happens next below.</p>
+  <div class="res"><b id="dictated">Checking usage…</b><p class="desc">Lifetime words in completed dictations on this Mac. No transcript history.</p></div>
+  <div class="row">
+    <label class="f">Hold to talk
+      <select class="inp" id="dictation-key" disabled>
+        <option value="rightOption">Right Option (Alt)</option><option value="leftOption">Left Option (Alt)</option>
+        <option value="rightControl">Right Control</option><option value="leftControl">Left Control</option>
+      </select>
+    </label>
+  </div>
+  <label class="f">After dictation
+    <select class="inp" id="after-dictation" disabled aria-describedby="after-help">
+      <option value="review">Review &amp; copy manually</option>
+      <option value="copy">Copy to clipboard</option>
+      <option value="paste">Paste into original field and keep on clipboard</option>
+    </select>
+  </label>
+  <p class="desc" id="after-help">Automatic actions require separate approval in the Mac app each session. Paste needs the global shortcut, Accessibility and a supported text field. Otherwise review and copy manually. Ecko never presses Send.</p>
+  <label><input type="checkbox" id="cleanup-text" disabled aria-describedby="cleanup-help"> Clean up punctuation on this Mac</label>
+  <p class="desc" id="cleanup-help">Uses the installed Apple Intelligence model on macOS 26 or later. Changes need review. If unavailable, you’ll get the original text. No audio goes to the model.</p>
+  <label for="vocabulary">Custom vocabulary</label>
+  <p class="desc" id="terms-help">Up to 100 short names or phrases, one per line. Saved locally as recognition hints, not replacements.</p>
+  <textarea class="inp" rows="4" style="resize:vertical" id="vocabulary" spellcheck="false" autocomplete="off" autocorrect="off" aria-describedby="terms-help" disabled></textarea>
+  <fieldset class="island-options" id="island-options" disabled>
+    <legend>Dictation overlay</legend>
+    <div class="island-previews" aria-label="Overlay previews">
+      <div class="island-stage"><div class="island" aria-hidden="true"></div>Light</div>
+      <div class="island-stage night"><div class="island" aria-hidden="true"></div>Dark</div>
+    </div>
+    <label class="f">Appearance
+      <select class="inp" id="appearance">
+        <option value="original">Original (follows Mac)</option><option value="smoked">Smoked</option>
+        <option value="clear">Clear</option><option value="velvet">Velvet</option><option value="aurora">Aurora</option>
+      </select>
+    </label>
+    <p class="desc" id="accent-label">Accent color</p>
+    <div class="colors" role="radiogroup" aria-labelledby="accent-label" id="accents"></div>
+  </fieldset>
+  <div class="foot"><button type="button" class="btn" id="dictation-save" disabled>Save dictation settings</button></div>
+  <p class="cap" role="status" id="dictation-status"></p>
 </section>
 
 <section class="c" aria-labelledby="h-replay">
@@ -581,10 +644,89 @@ function connect() {
   };
 }
 
+const islandColors = {
+  neutral: ["#161922", "#f7f7fa"], blue: ["#1557aa", "#8fcaff"], mint: ["#00644c", "#71e8bd"],
+  coral: ["#a3293d", "#ffaca3"], violet: ["#6431ac", "#ccafff"],
+};
+const cleanupText = $("cleanup-text");
+const islandOptions = $("island-options"), appearance = $("appearance"), afterDictation = $("after-dictation");
+for (const [name, colors] of Object.entries(islandColors)) {
+  const label = document.createElement("label"), radio = document.createElement("input");
+  radio.type = "radio";
+  radio.name = "accent";
+  radio.value = name;
+  radio.checked = name === "neutral";
+  label.style.setProperty("--swatch", colors[0]);
+  label.append(radio, name[0].toUpperCase() + name.slice(1));
+  $("accents").append(label);
+}
+const islandAccent = () => $("accents").querySelector(":checked").value;
+const previews = islandOptions.querySelectorAll(".island");
+for (const preview of previews) {
+  preview.innerHTML = "<span>×</span><b>Listening<i></i></b><span>✓</span>";
+  for (const height of [3,5,8,4,6,13,18,9,5,8,15,10,4,6,11,8,5,3,3]) {
+    const bar = document.createElement("em");
+    bar.style.height = height + "px";
+    preview.querySelector("i").append(bar);
+  }
+}
+function previewIsland() {
+  previews.forEach((preview, index) => {
+    const style = appearance.value;
+    const dark = style === "original" ? index : Number(style !== "clear");
+    const backgrounds = {
+      original: dark ? "#121723" : "#f7f7f8", smoked: "#222935", clear: "rgba(245,249,255,.92)",
+      velvet: "linear-gradient(90deg,#411e3e,#29182f)", aurora: "linear-gradient(90deg,#0e333e,#27234b)",
+    };
+    preview.style.background = backgrounds[style];
+    preview.style.setProperty("--ink", islandColors.neutral[dark]);
+    preview.style.setProperty("--tint", islandColors[islandAccent()][dark]);
+    preview.style.setProperty("--check", dark ? "black" : "white");
+  });
+}
+islandOptions.onchange = previewIsland;
+previewIsland();
+let dictationLoaded = false, savingDictation = false;
+async function dictation(save = false) {
+  const key = $("dictation-key"), terms = $("vocabulary"), button = $("dictation-save"), status = $("dictation-status");
+  const vocabulary = terms.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (save && (vocabulary.length > 100 || vocabulary.some(s => s.length > 80))) {
+    status.textContent = "Use at most 100 phrases, up to 80 characters each.";
+    return;
+  }
+  if (savingDictation) return;
+  if (save) savingDictation = cleanupText.disabled = afterDictation.disabled = islandOptions.disabled = key.disabled = terms.disabled = button.disabled = true;
+  try {
+    const response = await fetch("/dashboard/dictation", { method: "POST", headers: { "Content-Type": "application/json", "X-Ecko-Local": "1" }, body: JSON.stringify(save ? { shortcut: key.value, vocabulary, appearance: appearance.value, accent: islandAccent(), afterDictation: afterDictation.value, cleanup: cleanupText.checked } : {}) });
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    $("dictated").textContent = data.words.toLocaleString() + (data.words === 1 ? " word" : " words");
+    if (!dictationLoaded || save) {
+      key.value = data.shortcut;
+      terms.value = data.vocabulary.join("\n");
+      cleanupText.checked = data.cleanup === true;
+      afterDictation.value = data.afterDictation ?? "review";
+      appearance.value = data.appearance ?? "original";
+      for (const radio of $("accents").querySelectorAll("input")) radio.checked = radio.value === (data.accent ?? "neutral");
+      previewIsland();
+      dictationLoaded = true;
+      status.textContent = save ? "Saved. End and re-arm your session to apply changes." : "";
+    }
+  } catch {
+    if (save) status.textContent = "Could not save. Check your phrases and try again.";
+    else $("dictated").textContent = "Usage unavailable";
+  } finally {
+    if (save) savingDictation = false;
+    if (dictationLoaded && !savingDictation) cleanupText.disabled = afterDictation.disabled = islandOptions.disabled = key.disabled = terms.disabled = button.disabled = false;
+  }
+}
+$("dictation-save").onclick = () => dictation(true);
+dictation();
+setInterval(() => { if (!document.hidden) dictation(); }, 10000);
 setDefaults(); refresh(); loadStatic(); connect();
 setInterval(() => { if (!events || events.readyState !== EventSource.OPEN) refresh(); }, 5000);
 setInterval(() => { if (health) render(health); }, 30000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); dictation(); } });
 </script>
 </body>
 </html>

@@ -28,6 +28,7 @@ interface PlaybackRecord extends PlaybackStatus {
 }
 
 interface CaptureReservation {
+  idle?: boolean;
   reservation_id: string;
   request_id: string;
   owner_pid: number;
@@ -58,6 +59,10 @@ const STALE_PLAYBACK_TTL_MS = 15 * 60 * 1_000;
 const playback = new Map<string, PlaybackRecord>();
 const releasedBeforeAcceptance = new Map<string, number>();
 let activeReservation: CaptureReservation | null = null;
+const idleReleases = new Map<string, number>();
+const IDLE_TTL = 60_000;
+const MAX_IDLE_RELEASES = 512;
+let idleBlockedUntil = 0;
 
 function pidAlive(pid: number): boolean {
   try {
@@ -187,6 +192,7 @@ export function captureReservationHeld(): boolean {
 
 export function captureReservationView(): { held: boolean; request_id?: string; reservation_id?: string; expires_at?: string } {
   reapExpiredReservation();
+  if (activeReservation?.idle) return { held: true };
   return activeReservation === null
     ? { held: false }
     : {
@@ -200,7 +206,7 @@ export function captureReservationView(): { held: boolean; request_id?: string; 
 /** Start the capture lease at the actual grant, not at notify acceptance or playback completion. */
 export function grantCaptureReservation(reservationId: string): CaptureGrantResult {
   reapExpiredReservation();
-  if (activeReservation?.reservation_id !== reservationId) return { granted: false, reason: "not_ready" };
+  if (activeReservation?.idle || activeReservation?.reservation_id !== reservationId) return { granted: false, reason: "not_ready" };
 
   activeReservation.expires_at = Date.now() + activeReservation.lease_ms;
   return {
@@ -209,6 +215,31 @@ export function grantCaptureReservation(reservationId: string): CaptureGrantResu
     request_id: activeReservation.request_id,
     expires_at: new Date(activeReservation.expires_at).toISOString(),
   };
+}
+
+export function idleCapture(action: "acquire" | "check" | "release", id: string, pid: number): number | null {
+  reapExpiredReservation();
+  const now = Date.now();
+  const key = "idle:" + id;
+  if (action === "acquire") {
+    if (activeReservation || now < idleBlockedUntil || (idleReleases.get(key) ?? 0) > now || !pidAlive(pid)) return null;
+    activeReservation = {
+      idle: true, owner_pid: pid, reservation_id: key, request_id: key,
+      lease_ms: IDLE_TTL, expires_at: now + IDLE_TTL,
+    };
+    return activeReservation.expires_at;
+  }
+  const expires = activeReservation?.idle && activeReservation.reservation_id === key && activeReservation.owner_pid === pid
+    ? activeReservation.expires_at : null;
+  if (action === "release") {
+    if (idleReleases.size >= MAX_IDLE_RELEASES) {
+      for (const [token, expiry] of idleReleases) if (expiry <= now) idleReleases.delete(token);
+    }
+    if (idleReleases.size < MAX_IDLE_RELEASES) idleReleases.set(key, now + IDLE_TTL);
+    else idleBlockedUntil = now + IDLE_TTL;
+    if (expires !== null) activeReservation = null;
+  }
+  return expires;
 }
 
 function releaseRecord(record: PlaybackRecord): void {

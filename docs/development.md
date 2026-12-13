@@ -3,6 +3,7 @@
 ## Prerequisites
 
 - Bun installed for daemon and adapter development.
+- Python 3 (`python3` on `PATH`) for the menu bar install tests, which parse the generated Info.plist files with its standard `plistlib`.
 - Git checkout on `dev`.
 - Optional providers documented in [dependencies.md](dependencies.md).
 - Website development uses the separate [site workflow](#public-website).

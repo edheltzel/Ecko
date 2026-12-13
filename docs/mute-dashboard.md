@@ -15,7 +15,7 @@ cli/ecko mute off          # unmute now
 cli/ecko mute 30m          # snooze for 30 minutes; `1h` works too
 cli/ecko mute until 15:30  # snooze to that local time; tomorrow if it has already passed
 cli/ecko mute on tts       # speaker only: notifications play as sounds instead of speech
-cli/ecko mute on mic       # microphone only: blocks voice ask, notifications still speak
+cli/ecko mute on mic       # microphone only: blocks dictation and voice ask; speech stays on
 cli/ecko mute status       # Mute: ON or OFF, plus what is held
 ```
 
@@ -73,7 +73,7 @@ cli/ecko menubar status
 cli/ecko menubar uninstall
 ```
 
-The menu bar app is a client of the daemon. Every control calls an endpoint the CLI also calls,
+The menu bar app is a client of the daemon. Its sound controls use the same API as the CLI,
 and the panel follows changes made anywhere else (dashboard, CLI, another session) as they
 happen, through [`GET /events`](http-api.md#get-events).
 
@@ -84,6 +84,10 @@ happen, through [`GET /events`](http-api.md#get-events).
 Click the icon to open a panel; click outside it, press Esc, or click the icon again to close
 it. The panel keeps the app you were using in front, so typing goes back there as soon as it
 closes. It has a fixed size and the same rows in every state.
+
+Hover over a circled **i** for a tooltip, or click it to keep the explanation open. You can
+also Tab to the **About** button for a row and press Space or Return. Esc dismisses the
+explanation first. Help works in Settings and when the adjacent control is disabled.
 
 At the top, a status card says what Ecko is doing and offers one action for that state:
 
@@ -103,13 +107,77 @@ A failed change takes the title line for at least a minute, with the state below
 | --- | --- | --- |
 | Sound | How Ecko sounds: Speak, Sounds or Silent | `POST /mode` |
 | Sound | Audio feedback: the notification sound before speech. On and locked in Sounds, off and locked in Silent | `POST /feedback` |
-| Sound | Voice-ask microphone: an agent can ask you a question and hear your answer (macOS permission is separate) | `POST /mute` scope `mic` |
+| Sound | Microphone: allow voice replies and dictation (macOS permission and session consent are separate) | `POST /mute` scope `mic` |
 | Alerts | Banners, and when the last banner was sent or failed | `POST /banner`, `GET /health` `visual` |
 | Quiet time | Snooze for 30 min, 1 hour, 2 hours, or until 9 AM tomorrow; while snoozed, the deadline and Resume | `POST /mute` scope `all` |
 | Replay | How many recent lines are saved, and Replay last line (or last N) | `POST /replay` |
 
 The footer shows the version, whether the live link to the daemon is up (Live, Reconnecting,
-Offline), and a **…** menu: Open Dashboard, Settings (⌘,), About Ecko, Quit Ecko (⌘Q).
+Offline), **Dictate**, and a **…** menu: Open Dashboard, Settings (⌘,), About Ecko, Quit Ecko (⌘Q).
+
+### Dictation
+
+**Dictate** opens the Ecko Dictation overlay without a Dock icon or separate Stage Manager tile. This is private speech-to-text,
+not a conversation with an agent. Install the updated daemon and menu bar together. Quit
+Ecko Dictation before replacing or removing the menu bar app.
+
+1. In **Dashboard → Dictation**, choose Right Option (Alt, the default), Left Option,
+   Right Control or Left Control. Add up to 100 short vocabulary hints, one per line.
+   These guide recognition, not guaranteed replacements. Preview the overlay on light and dark
+   backgrounds, choose its appearance and accent, then save. End and re-arm to load changes.
+2. Choose **Dictate** in the Mac menu bar. Optionally enable **Use global hold shortcut**.
+   Choose **Allow for this session**. The host needs Microphone, Speech Recognition and
+   on-device recognition for your current language. No cloud fallback. If macOS reports
+   Siri or Dictation is off, check **System Settings → Keyboard → Dictation** and allow time
+   for the language download. Global holds also need Input Monitoring. If denied, check
+   **Privacy & Security** and reopen Ecko Dictation. Without Input Monitoring, select the
+   microphone on the island and the checkmark or Return to finish.
+3. Check **Ecko · Ready** and the approved mode: **Review**, **Clipboard** or **Insert + copy**.
+   Focus your input, then hold the selected modifier alone for at least 350 ms. The island takes
+   foreground focus. Wait for **Ecko · Listening**. Its bars measure current microphone
+   input. With Reduce Motion, brightness changes instead of height. Release to finish. Escape,
+   the × button, another key during a hold, leaving the window during capture or losing the
+   reservation cancels. If focus changes after transcription finishes but before release, the
+   text stays for manual review only. Cancel or end the session to discard it. Secure Input
+   blocks recording. Leave the password field or close the app using it before retrying.
+   The limit is 40 seconds. The shortcut does not block other apps’ shortcuts.
+4. Select **×** while ready or **End session** in review to stop monitoring and clear the result.
+   Close the consent panel to quit Dictation. Quitting the menu bar alone does not close it.
+
+**After dictation** defaults to **Review & copy manually**. Choose **Copy** or **Discard**.
+Two optional dashboard choices require a separate, unchecked approval in the Mac app each session:
+
+- **Copy to clipboard** replaces the clipboard after a successful hold or button recording. A
+  hold returns focus to the previous app when possible, without reading the field or requiring
+  Accessibility. Other apps and Universal Clipboard may access copies.
+- **Paste into original field and keep on clipboard** needs Accessibility access and the global
+  shortcut. Ecko targets the field focused when the 350 ms hold completes, just before the
+  island appears. A shorter press does not read the field. Ecko returns to the same app and
+  replaces the selection only if the window, field and selection range still match. It never
+  presses Send. The microphone button, password fields, changed focus, unsupported editors or
+  missing access fall back to review. A menu search field must stay open and expose the same
+  focused window, text control and range. If it closes, Ecko never redirects the text into the
+  underlying document. Check the original field before selecting **Copy**.
+
+**Clean up punctuation on this Mac** is optional. It needs macOS 26 or later and an available
+Apple Intelligence on-device model. Ecko requests no downloads. Only the final text goes to the
+model. When text is not simple prose (for example, a contraction, number, or code), Ecko
+skips the model and uses your approved delivery mode for the unchanged original. Ecko rejects
+word changes. Punctuation changes require manual review:
+choose **Use original** to restore the original wording. If cleanup fails, times out or is
+cancelled, the original remains for review and nothing is delivered automatically.
+
+The dashboard counts words in finalized dictations before cleanup, not copied words, typing
+time or voice-ask replies. A failed release can leave the total incomplete. Only settings and
+counts are saved in a private `dictation.json` beside `config.json`. No audio, meter readings or
+transcripts go to the daemon. Local processes can read the settings. Do not use secret hints.
+
+The app and daemon must agree on the config path. Dictation owns `config.json.dictation-capture.json`
+beside that config; it never writes the external voice-ask guard. The daemon checks both before
+speaking. It refuses dictation when muted for microphone or all, when the external guard is disabled
+or active, or while speech or another reservation is in progress. If Ecko reports a guard
+conflict, stop all capture and quit Dictation before inspecting its guard. Move it aside only
+if you know no process is recording. Never remove another tool’s guard.
 
 ### Settings
 
@@ -119,12 +187,12 @@ Offline), and a **…** menu: Open Dashboard, Settings (⌘,), About Ecko, Quit 
 
 Settings opens in the same panel, with a back arrow and four tabs (⌘1 to ⌘4):
 
-- **General.** Launch at Login (`launchctl enable` / `disable` of `com.ecko.menu`), the menu bar
+- **General.** Launch at Login (adds or removes Ecko in System Settings → General → Login Items → Open at Login), the menu bar
   icon (waveform, speaker or bell), whether it dims while Ecko is quiet, and a **Mute everything**
   shortcut that works in any app. The shortcut is off until you record one; Esc cancels and
   Delete clears. It mutes everything, and pressing it again unmutes.
-- **Voice.** How many voices `voices.json` defines and the first speech provider (`GET /voices`),
-  and how many lines Replay speaks.
+- **Voice.** Configured voices and the first provider (`GET /voices`), Microsoft’s voice catalog,
+  editor buttons for the global fallback and [custom persona mappings](voices.md#edit-a-durable-voice-file), and replay length.
 - **Alerts.** Banners, the last banner, audio feedback, and a button that opens `config.json`,
   where terminal notifications are set per harness.
 - **Advanced.** The Ecko service switch (`launchctl load` / `unload` of `com.ecko.plist`), the
@@ -138,8 +206,9 @@ A snooze over a mute you already had on
 quiets everything while it runs, then returns to that mute: a microphone mute survives a
 30-minute snooze, and so does a voice mute. Quitting the menu bar app leaves the
 daemon running. Turning Ecko off leaves the icon in place, with the status Off. The app is ad-hoc
-signed for this Mac only and lives at `~/Library/Application Support/ecko/Ecko.app`, started
-by LaunchAgent `com.ecko.menu`. `cli/ecko uninstall` removes it too.
+signed for this Mac only and lives at `~/Library/Application Support/ecko/Ecko.app`. A fresh install
+adds it to Open at Login. Reinstalling keeps your choice, including if you turned the old
+menu LaunchAgent off. Uninstalling removes the login item and app.
 
 ### Command line tool
 
@@ -180,7 +249,8 @@ From it you can:
   running), with one main action for that state;
 - under **Sound and alerts**, in the same order as the menu bar: turn macOS banners on or off,
   pick how Ecko sounds (Speak, Sounds only, or Silent), turn audio feedback on or off, and turn
-  the voice-ask microphone on or off;
+  the microphone on or off;
+- under **Dictation**, set the hold key, vocabulary, overlay, cleanup and delivery preferences and see word totals;
 - under **Quiet time**, mute everything, only the spoken voice, or only the microphone until you
   turn it back on, or snooze for a quick pick, a length of time, or until a date and time;
 - replay recent lines and list the configured voices;

@@ -938,15 +938,23 @@ exit 0
       writeFileSync(join(state, "echo-menu-loaded"), "1");
       const built = join(root, "built");
       mkdirSync(built, { recursive: true });
-      writeExecutable(join(built, "EckoMenu"), "#!/bin/bash\nexit 0\n");
+      writeExecutable(join(built, "EckoDictation"), "#!/bin/bash\nexit 0\n");
+      writeExecutable(join(built, "EckoMenu"), `#!/bin/bash
+case "$2" in
+  legacy-status) read -r input; if [[ "$3:$input" == 'com.echo.menu:"com.echo.menu" => disabled' ]]; then echo off; else echo on; fi ;;
+  on|off) echo "$2" > "$HOME/migrated-login" ;;
+esac
+`);
+      writeExecutable(join(bin, "open"), "#!/bin/bash\nexit 0\n");
 
       writeExecutable(join(bin, "bun"), `#!/bin/bash\ncase "$*" in *scripts/migrate-config.ts*) exec ${JSON.stringify(process.execPath)} "$@" ;; esac\nexit 0\n`);
       writeExecutable(join(bin, "curl"), "#!/bin/bash\nexit 0\n");
       writeExecutable(join(bin, "codesign"), "#!/bin/bash\nexit 0\n");
-      writeExecutable(join(bin, "swift"), `#!/bin/bash\ncase "$*" in *--show-bin-path*) echo ${JSON.stringify(built)} ;; esac\nexit 0\n`);
+      writeExecutable(join(bin, "swift"), `#!/bin/bash\n[ "$FAIL_BUILD" != 1 ] || exit 1\ncase "$*" in *--show-bin-path*) echo ${JSON.stringify(built)} ;; esac\nexit 0\n`);
       writeExecutable(join(bin, "launchctl"), `#!/bin/bash
 echo "$@" >> ${JSON.stringify(launchctlLog)}
 case "$1" in
+  print-disabled) echo '"com.echo.menu" => disabled' ;;
   list)
     [ -f ${JSON.stringify(join(state, "ecko-loaded"))} ] && echo "111 0 com.ecko"
     [ -f ${JSON.stringify(join(state, "echo-loaded"))} ] && echo "222 0 com.echo"
@@ -966,16 +974,24 @@ esac
 exit 0
 `);
 
+      const failed = await runInstall(["--adapter", "none"], { HOME: home, PATH: `${bin}:/bin:/usr/bin:/usr/sbin:/sbin`, FAIL_BUILD: "1" });
+      expect(failed.stderr).toContain("menu bar app did not install");
+      expect(failed.stdout).toContain("com.echo.menu migration pending");
+      expect(existsSync(join(launchAgents, "com.echo.menu.plist"))).toBe(false);
+      writeFileSync(join(launchAgents, "com.echo.menu.plist"), "restored-legacy-menu");
       const result = await runInstall(["--adapter", "none"], { HOME: home, PATH: `${bin}:/bin:/usr/bin:/usr/sbin:/sbin` });
       expect(result.exitCode).toBe(0);
 
       const agents = readdirSync(launchAgents);
       expect(agents).toContain("com.ecko.plist");
-      expect(agents).toContain("com.ecko.menu.plist");
+      expect(readFileSync(join(home, "migrated-login"), "utf8").trim()).toBe("off");
+      expect(agents).not.toContain("com.ecko.menu.plist");
+      expect(existsSync(join(newSupport, "Ecko.app/Contents/Resources/native-login"))).toBe(true);
       expect(agents).not.toContain("com.echo.plist");
       expect(agents).not.toContain("com.echo.menu.plist");
       expect(agents.some((name) => name.startsWith("com.echo.plist.migrated-"))).toBe(true);
-      expect(agents.some((name) => name.startsWith("com.echo.menu.plist.migrated-"))).toBe(true);
+      const menuArchives = agents.filter((name) => name.startsWith("com.echo.menu.plist.migrated-"));
+      expect(menuArchives.map((name) => readFileSync(join(launchAgents, name), "utf8")).sort()).toEqual(["legacy-echo-menu", "restored-legacy-menu"]);
 
       expect(JSON.parse(readFileSync(join(home, ".config/ecko/config.json"), "utf8"))).toEqual({ ECKO_VOICE_TITLE: "Kept", VOICES_PATH: voicesPath });
       expect(readFileSync(join(home, ".config/ecko/config.json.bak"), "utf8")).toBe(config);
@@ -990,7 +1006,7 @@ exit 0
 
       const log = readFileSync(launchctlLog, "utf8");
       expect(log.indexOf("unload")).toBeLessThan(log.lastIndexOf("load "));
-      expect(result.stdout).toContain("Migrated com.echo com.echo.menu onto com.ecko");
+      expect(result.stdout).toContain("Installing the Ecko menu bar app");
 
       const check = await runInstall(["--check"], { HOME: home, PATH: `${bin}:/bin:/usr/bin:/usr/sbin:/sbin` });
       expect(check.stdout).not.toContain(`STALE pre-rename Echo install: ${oldSupport}`);

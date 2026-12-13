@@ -1,7 +1,9 @@
 import AppKit
 import EckoMenuCore
+import ServiceManagement
 
-enum LoginState: Equatable {
+enum LoginState: String {
+    case approval
     case unavailable
     case on
     case off
@@ -30,19 +32,58 @@ struct Shell: Sendable {
 }
 
 struct LoginControl: Sendable {
-    var plistPath: String {
-        "\(NSHomeDirectory())/Library/LaunchAgents/\(LoginItem.label).plist"
+    var state: LoginState {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return .unavailable }
+        switch SMAppService.mainApp.status {
+        case .enabled: return .on
+        case .notRegistered, .notFound: return .off
+        case .requiresApproval: return .approval
+        @unknown default: return .unavailable
+        }
     }
 
-    func state() async -> LoginState {
-        guard FileManager.default.fileExists(atPath: plistPath) else { return .unavailable }
-        let run = await Shell.run("/bin/launchctl", ["print-disabled", "gui/\(getuid())"])
-        guard run.code == 0 else { return .unavailable }
-        return LoginItem.enabled(printDisabled: run.output) ? .on : .off
+    func set(_ on: Bool) throws {
+        let previous = state
+        guard previous != .unavailable else {
+            throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "Run the installed Ecko.app to change Open at Login."])
+        }
+        if on && previous == .off { try SMAppService.mainApp.register() }
+        if !on && previous != .off { try SMAppService.mainApp.unregister() }
+        let current = state
+        guard on ? (current == .on || current == .approval) : current == .off else {
+            throw NSError(domain: "Ecko", code: 2, userInfo: [NSLocalizedDescriptionKey: "macOS did not apply the change. Check System Settings > General > Login Items & Extensions."])
+        }
     }
 
-    func set(_ on: Bool) async -> ShimRun {
-        await Shell.run("/bin/launchctl", LoginItem.arguments(enable: on, uid: getuid()))
+    static func openSettings() { SMAppService.openSystemSettingsLoginItems() }
+
+    static func command(_ verb: String, label: String?) throws -> Int32 {
+        let control = Self()
+        switch verb {
+        case "status": print(control.state.rawValue)
+        case "on", "off":
+            try control.set(verb == "on")
+            if control.state == .approval { print("Allow Ecko in System Settings > General > Login Items & Extensions.") }
+        case "approval":
+            if control.state == .on { try control.set(false) }
+            print("Check Ecko’s permission in System Settings > General > Login Items & Extensions.")
+        case "running", "quit":
+            let peers = NSWorkspace.shared.runningApplications.filter {
+                $0.processIdentifier != getpid() && $0.bundleURL?.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL && !$0.isTerminated
+            }
+            if verb == "running" { return peers.isEmpty ? 1 : 0 }
+            for peer in peers { _ = peer.terminate() }
+            let deadline = Date().addingTimeInterval(5)
+            while peers.contains(where: { !$0.isTerminated }) && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+            if peers.contains(where: { !$0.isTerminated }) {
+                throw NSError(domain: "Ecko", code: 3, userInfo: [NSLocalizedDescriptionKey: "Quit the Ecko menu bar app and try again."])
+            }
+        case "legacy-status":
+            let data = FileHandle.standardInput.readDataToEndOfFile()
+            print(LoginItem.enabled(printDisabled: String(decoding: data, as: UTF8.self), label: label ?? LoginItem.label) ? "on" : "off")
+        default: return 64
+        }
+        return 0
     }
 }
 

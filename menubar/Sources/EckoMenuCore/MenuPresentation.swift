@@ -252,7 +252,7 @@ public struct MenuPresentation: Equatable, Sendable {
         return [
             Switch(id: .notifications, title: "Banners", help: "A macOS banner for each message.", on: state?.notifications == true, enabled: live),
             Switch(id: .feedback, title: "Audio feedback", help: feedbackHelp, on: state.map { $0.audio && $0.feedback } ?? false, enabled: state?.canToggleFeedback == true),
-            Switch(id: .microphone, title: "Voice-ask microphone", help: "Lets an agent ask you a question and hear your spoken answer. This does not change macOS microphone permission.", on: state?.microphone == true, enabled: live),
+            Switch(id: .microphone, title: "Voice-ask microphone", help: "Allows voice replies and dictation. Each still needs your consent and macOS permission.", on: state?.microphone == true, enabled: live),
         ]
     }
 
