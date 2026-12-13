@@ -143,6 +143,15 @@ try {
 }
 
 try {
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when = 0, ...args) {
+      const context = this.context;
+      const initial = Math.max(context.currentTime, when);
+      window.clipTime = () => (context.currentTime - initial) * 1000;
+      return start.call(this, when, ...args);
+    };
+  });
   await page.goto(base + '/');
   const preview = page.getByRole('button', { name: 'Play Done sound' });
   await preview.scrollIntoViewIfNeeded({ timeout: 3000 });
@@ -159,15 +168,14 @@ try {
   const lewis = page.getByRole('button', { name: 'Play Lewis voice' });
   const activeVoice = (name) => page.getByRole('button', { name: 'Stop ' + name + ' voice' });
   const voiceMotion = async () => {
-    const track = await page.waitForFunction(
+    await page.waitForFunction(
       () => document.querySelector('.ripple')?.getAnimations().find((animation) => {
         const { duration, iterations } = animation.effect.getTiming();
-        return iterations === 1 && duration > 2000 && animation.currentTime > 0;
+        return iterations === 1 && duration > 2000 && animation.playState === 'running' && animation.currentTime > 0;
       })?.currentTime,
       null,
       { timeout: 3000 },
     );
-    return track.jsonValue();
   };
   const motionStopped = () => page.waitForFunction(
     () => document.querySelector('.speaker').getAnimations({ subtree: true })
@@ -176,20 +184,30 @@ try {
     { timeout: 1500 },
   );
   await emma.press('Enter', { timeout: 3000 });
-  const beforePause = await voiceMotion();
+  await voiceMotion();
   await page.getByRole('button', { name: 'Pause illustration' }).click({ timeout: 3000 });
   await motionStopped();
   if (!(await activeVoice('Emma').isVisible())) throw new Error('pausing motion stopped the voice');
+  const pausedAt = await page.evaluate(() => window.clipTime());
+  await page.waitForFunction((at) => window.clipTime() >= at + 330, pausedAt, { timeout: 1500 });
   await page.getByRole('button', { name: 'Resume illustration' }).click({ timeout: 3000 });
-  if ((await voiceMotion()) <= beforePause) throw new Error('voice animation restarted instead of resuming');
+  await voiceMotion();
+  const drift = await page.evaluate(() => {
+    const track = document.querySelector('.ripple').getAnimations()
+      .find((animation) => animation.effect.getTiming().iterations === 1);
+    return Math.abs(track.currentTime - window.clipTime());
+  });
+  if (!Number.isFinite(drift) || drift > 140) throw new Error('resumed motion is ' + drift + 'ms out of sync');
   await lewis.click({ timeout: 3000 });
   await emma.waitFor({ timeout: 3000 });
   await voiceMotion();
   await page.locator('.speaker').evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom + 2));
   await motionStopped();
   if (!(await activeVoice('Lewis').isVisible())) throw new Error('scrolling cut off the voice');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.locator('.speaker').scrollIntoViewIfNeeded();
+  await voiceMotion();
+  if (!(await activeVoice('Lewis').isVisible())) throw new Error('voice ended before reduced-motion check');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.locator('.motion').waitFor({ state: 'detached', timeout: 3000 });
   if (!(await activeVoice('Lewis').isVisible())) throw new Error('reduced motion stopped playback');
   if (await page.locator('.speaker').evaluate((el) => el.getAnimations({ subtree: true }).length)) {
