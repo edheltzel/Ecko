@@ -450,10 +450,11 @@ cli/ecko uninstall                 # or: bash scripts/uninstall.sh
 cli/ecko uninstall --keep-registrations  # retain host integrations for a later reinstall
 ```
 
-Uninstall removes detected host registrations before unloading the LaunchAgent and removing
-its daemon payload, menu bar app, and command line tool. Prefer [Stop](#stop) if you only
-want `com.ecko` down until the next `scripts/start.sh`. Logs (`~/Library/Logs/ecko.log`) and
-persona config (`~/.config/ecko/config.json`) stay.
+Uninstall removes the menu bar app first, then detected host registrations, before unloading
+the LaunchAgent and removing its daemon payload and command line tool. If the menu bar app
+cannot be unregistered, uninstall stops with registrations, service, and payload intact.
+Prefer [Stop](#stop) if you only want `com.ecko` down until the next `scripts/start.sh`.
+Logs (`~/Library/Logs/ecko.log`) and persona config (`~/.config/ecko/config.json`) stay.
 
 Registration removal covers Claude Code hooks and voice/mute/mode command links, the
 `ecko-converse` MCP server, Jcode hooks and skills, Grok hooks and skills, Pi package paths,
