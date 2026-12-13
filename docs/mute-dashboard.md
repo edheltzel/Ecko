@@ -151,7 +151,9 @@ Two optional dashboard choices require a separate, unchecked approval in the Mac
   hold returns focus to the previous app when possible, without reading the field or requiring
   Accessibility. Other apps and Universal Clipboard may access copies.
 - **Paste into original field and keep on clipboard** needs Accessibility access and the global
-  shortcut. Start in a supported editable field. Ecko returns to the same app and replaces
+  shortcut. Start in a supported editable field. When paste is armed, even a short press of the
+  hold key can check the focused window, field and selection range, not the text.
+  Ecko returns to the same app and replaces
   the selection only after checking the original window, control and selection range. It never
   presses Send. The microphone button, password fields, changed focus, unsupported editors or
   missing access fall back to review. A menu search field must stay open and expose the same

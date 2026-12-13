@@ -67,7 +67,8 @@ register paths into it, which keeps them working after the npx cache is cleared.
 command runs that installed copy: `npx ecko-cli doctor`, `npx ecko-cli status`,
 `npx ecko-cli mute on`. Upgrade with `npx ecko-cli@latest update`. `npx ecko-cli where`
 prints the installed source directory. `ecko-cli uninstall` removes the daemon and its
-payload but keeps the source directory, because adapter registrations still point into it.
+payload but keeps the source directory. It removes detected host registrations unless you
+pass `--keep-registrations`.
 
 Bun is still required; the installer stops with an install hint when it is missing. The rest of
 this page shows `cli/ecko` from a clone. Under npm, use `npx ecko-cli` in its place.

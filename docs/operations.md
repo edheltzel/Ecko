@@ -450,9 +450,10 @@ cli/ecko uninstall                 # or: bash scripts/uninstall.sh
 cli/ecko uninstall --keep-registrations  # retain host integrations for a later reinstall
 ```
 
-Uninstall removes the menu bar app first, then detected host registrations, before unloading
-the LaunchAgent and removing its daemon payload and command line tool. If the menu bar app
-cannot be unregistered, uninstall stops with registrations, service, and payload intact.
+Uninstall checks adapter removal before touching the menu bar app. It then removes the app
+and any command link into the bundle. If disabling the native Open at Login item fails,
+registrations, service, and payload stay intact. After menu cleanup, uninstall removes detected
+host registrations, unloads the LaunchAgent and removes its payload and any remaining Ecko link.
 Prefer [Stop](#stop) if you only want `com.ecko` down until the next `scripts/start.sh`.
 Logs (`~/Library/Logs/ecko.log`) and persona config (`~/.config/ecko/config.json`) stay.
 

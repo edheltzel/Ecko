@@ -33,23 +33,19 @@ done
 if [ "$CHECK_ONLY" -eq 0 ]; then
   . "$SCRIPT_DIR/dictation-lock.sh"
   require_dictation_closed
-  if [ -f "$HOME/Library/LaunchAgents/com.ecko.menu.plist" ] || [ -f "$HOME/Library/LaunchAgents/com.echo.menu.plist.migrated-pending" ] || [ -d "$HOME/Library/Application Support/ecko/Ecko.app" ]; then
-    ( . "$SCRIPT_DIR/menubar.sh"; cmd_uninstall )
-  fi
 fi
 
+adapters=()
 if [ "$KEEP_REGISTRATIONS" -eq 0 ]; then
   installed="$(bash "$SCRIPT_DIR/install.sh" --list-installed)"
-  adapters=()
   while IFS= read -r adapter; do
     [ -n "$adapter" ] && adapters+=("$adapter")
   done <<< "$installed"
   if [ "${#adapters[@]}" -gt 0 ]; then
     command -v bun >/dev/null 2>&1 || { echo "Bun is required to remove adapter registrations; use --keep-registrations to retain them." >&2; exit 2; }
-    [ "$CHECK_ONLY" -eq 1 ] && adapters+=(--check)
     rc=0
-    bun "$SCRIPT_DIR/remove-adapters.ts" "${adapters[@]}" || rc=$?
-    if [ "$rc" -ne 0 ] && { [ "$CHECK_ONLY" -ne 1 ] || [ "$rc" -ne 3 ]; }; then
+    bun "$SCRIPT_DIR/remove-adapters.ts" "${adapters[@]}" --check || rc=$?
+    if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
       echo "Adapter deregistration failed; service and payload have not been removed." >&2
       exit "$rc"
     fi
@@ -71,6 +67,14 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
     echo "= would preserve persona config: $CONFIG_FILE"
   fi
   exit 0
+fi
+
+if [ -f "$HOME/Library/LaunchAgents/com.ecko.menu.plist" ] || [ -f "$HOME/Library/LaunchAgents/com.echo.menu.plist.migrated-pending" ] || [ -d "$HOME/Library/Application Support/ecko/Ecko.app" ]; then
+  ( . "$SCRIPT_DIR/menubar.sh"; cmd_uninstall )
+fi
+
+if [ "${#adapters[@]}" -gt 0 ]; then
+  bun "$SCRIPT_DIR/remove-adapters.ts" "${adapters[@]}"
 fi
 
 if launchctl list 2>/dev/null | grep -E "[[:space:]]${SERVICE_NAME//./\\.}$" >/dev/null 2>&1; then

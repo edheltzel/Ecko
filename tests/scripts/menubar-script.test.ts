@@ -220,6 +220,20 @@ describe("scripts/menubar.sh", () => {
     expect(existsSync(payload)).toBe(true);
   });
 
+  test.each(["missing", "unsafe"])("uninstall preserves the menu when adapter preflight is %s", async scenario => {
+    const { home, env, log } = setup();
+    const extension = join(home, ".omp/agent/extensions/ecko-voice");
+    mkdirSync(dirname(extension), { recursive: true });
+    symlinkSync(join(REPO, "adapters/omp"), extension);
+    if (scenario === "unsafe") writeFileSync(join(root, "bin/bun"), "#!/bin/bash\nexit 2\n", { mode: 0o755 });
+    expect((await run(SCRIPT, ["install"], env)).exitCode).toBe(0);
+    const result = await run(join(REPO, "scripts/uninstall.sh"), [], env);
+    expect(result.exitCode).toBe(2);
+    expect(existsSync(join(home, "Library/Application Support/ecko/Ecko.app"))).toBe(true);
+    expect(readFileSync(log, "utf8")).not.toContain("--login-item off");
+    expect(lstatSync(extension).isSymbolicLink()).toBe(true);
+  });
+
   test("a failed native menu removal keeps adapter registrations on a default uninstall", async () => {
     const { home, env, log } = setup();
     const plist = join(home, "Library/LaunchAgents/com.ecko.plist");
@@ -232,7 +246,7 @@ describe("scripts/menubar.sh", () => {
     expect((await run(SCRIPT, ["install"], env)).exitCode).toBe(0);
     const result = await run(join(REPO, "scripts/uninstall.sh"), [], { ...env, FAIL_UNREGISTER: "1" });
     expect(result.exitCode).not.toBe(0);
-    expect(readFileSync(log, "utf8")).not.toContain("remove-adapters.ts");
+    expect(readFileSync(log, "utf8")).not.toMatch(/remove-adapters\.ts omp$/m);
     expect(lstatSync(extension).isSymbolicLink()).toBe(true);
     expect(existsSync(plist)).toBe(true);
     const check = await run(join(REPO, "scripts/uninstall.sh"), ["--check"], { ...env, FAIL_UNREGISTER: "1" });
