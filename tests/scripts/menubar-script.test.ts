@@ -57,6 +57,12 @@ if [ "$1" = print-disabled ]; then echo "$LEGACY_STATE"; fi
   return { home, env, log };
 }
 
+function readPlist(path: string): Record<string, unknown> {
+  const parsed = Bun.spawnSync(["python3", "-I", "-c", "import json, plistlib, sys; print(json.dumps(plistlib.load(open(sys.argv[1], 'rb'))))", path]);
+  if (parsed.exitCode !== 0) throw new Error(`invalid plist ${path}: ${parsed.stderr.toString()}`);
+  return JSON.parse(parsed.stdout.toString());
+}
+
 async function run(bin: string, args: string[], env: Record<string, string>) {
   const proc = Bun.spawn(["/bin/bash", bin, ...args], { env, stdout: "pipe", stderr: "pipe" });
   const [exitCode, stdout, stderr] = await Promise.all([
@@ -74,18 +80,22 @@ describe("scripts/menubar.sh", () => {
     expect(result.exitCode).toBe(0);
     const app = join(home, "Library/Application Support/ecko/Ecko.app");
     expect(existsSync(join(app, "Contents/MacOS/EckoMenu"))).toBe(true);
-    const info = readFileSync(join(app, "Contents/Info.plist"), "utf8");
-    expect(info).not.toContain("NSMicrophoneUsageDescription");
+    const info = readPlist(join(app, "Contents/Info.plist"));
+    expect(info.NSMicrophoneUsageDescription).toBeUndefined();
+    expect(info.NSSpeechRecognitionUsageDescription).toBeUndefined();
     const host = join(app, "Contents/Helpers/Ecko Dictation.app/Contents");
     expect(existsSync(join(host, "MacOS/EckoDictation"))).toBe(true);
-    const hostInfo = readFileSync(join(host, "Info.plist"), "utf8");
-    expect(hostInfo).toContain("NSMicrophoneUsageDescription");
-    expect(hostInfo).toContain("NSSpeechRecognitionUsageDescription");
-    expect(hostInfo).toContain("<key>LSUIElement</key><true/>");
-    expect(info).toContain("<key>LSUIElement</key><true/>");
-    expect(info).toContain("<key>CFBundleIconFile</key><string>AppIcon</string>");
+    const hostInfo = readPlist(join(host, "Info.plist"));
+    expect(hostInfo.CFBundleIdentifier).toBe("com.ecko.dictation");
+    expect(hostInfo.NSMicrophoneUsageDescription).toBeString();
+    expect(hostInfo.NSMicrophoneUsageDescription).not.toBe("");
+    expect(hostInfo.NSSpeechRecognitionUsageDescription).toBeString();
+    expect(hostInfo.NSSpeechRecognitionUsageDescription).not.toBe("");
+    expect(hostInfo.LSUIElement).toBe(true);
+    expect(info.LSUIElement).toBe(true);
+    expect(info.CFBundleIconFile).toBe("AppIcon");
     expect(existsSync(join(app, "Contents/Resources/AppIcon.icns"))).toBe(true);
-    expect(info).toContain("<string>com.ecko.menu</string>");
+    expect(info.CFBundleIdentifier).toBe("com.ecko.menu");
     expect(existsSync(join(home, "Library/LaunchAgents/com.ecko.menu.plist"))).toBe(false);
     const calls = readFileSync(log, "utf8");
     expect(calls).toContain("swift build -c release");

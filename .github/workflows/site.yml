@@ -9,6 +9,7 @@ on:
     paths:
       - "site/**"
       - "design/patterns/**"
+      - "design/ecko.css"
       - "docs/**"
       - "README.md"
       - "SECURITY.md"
@@ -18,6 +19,7 @@ on:
     paths:
       - "site/**"
       - "design/patterns/**"
+      - "design/ecko.css"
       - "docs/**"
       - "README.md"
       - "SECURITY.md"
