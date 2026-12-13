@@ -230,6 +230,28 @@ test("settings and guard paths stay separate through symlinks and parent travers
   }
 });
 
+test("an unresolved external guard cannot strand a grant or block settings reads", async () => {
+  const previous = process.env.ECKO_CAPTURE_STATE_PATH!;
+  const dir = mkdtempSync(join(scratch, "guard-release-"));
+  const config = join(dir, "config.json");
+  const external = join(dir, "external");
+  const owner = attempt();
+  try {
+    process.env.ECKO_CAPTURE_STATE_PATH = external;
+    expect((await direct(config, { ...owner, action: "acquire" })).status).toBe(200);
+    symlinkSync(join(dir, "missing"), external);
+    expect((await direct(config, { ...owner, action: "release", words: 2 })).status).toBe(409);
+    expect(captureReservationView()).toEqual({ held: false });
+    expect((await direct(config, {}, true)).status).toBe(200);
+    expect((await direct(config, { cleanup: true }, true)).status).toBe(409);
+    expect(existsSync(join(dir, "dictation.json"))).toBe(false);
+  } finally {
+    process.env.ECKO_CAPTURE_STATE_PATH = previous;
+    await direct(config, { ...owner, action: "release" });
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("settings storage never overwrites a config file named dictation.json", async () => {
   const dir = mkdtempSync(join(scratch, "collide-"));
   const config = join(dir, "dictation.json");
