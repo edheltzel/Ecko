@@ -157,25 +157,49 @@ try {
   if (sounds.length !== 1 || !sounds[0].startsWith(base + '/')) throw new Error('expected one local sample');
   const emma = page.getByRole('button', { name: 'Play Emma voice' });
   const lewis = page.getByRole('button', { name: 'Play Lewis voice' });
-  await emma.press('Enter', { timeout: 3000 });
-  await page.waitForFunction(
-    () => document.querySelector('.ripple')?.getAnimations().some((track) => track.effect.getTiming().duration > 2000),
+  const activeVoice = (name) => page.getByRole('button', { name: 'Stop ' + name + ' voice' });
+  const voiceMotion = async () => {
+    const track = await page.waitForFunction(
+      () => document.querySelector('.ripple')?.getAnimations().find((animation) => {
+        const { duration, iterations } = animation.effect.getTiming();
+        return iterations === 1 && duration > 2000 && animation.currentTime > 0;
+      })?.currentTime,
+      null,
+      { timeout: 3000 },
+    );
+    return track.jsonValue();
+  };
+  const motionStopped = () => page.waitForFunction(
+    () => document.querySelector('.speaker').getAnimations({ subtree: true })
+      .every((animation) => animation.playState === 'paused'),
     null,
-    { timeout: 3000 },
+    { timeout: 1500 },
   );
+  await emma.press('Enter', { timeout: 3000 });
+  const beforePause = await voiceMotion();
   await page.getByRole('button', { name: 'Pause illustration' }).click({ timeout: 3000 });
-  if (!(await page.getByRole('button', { name: 'Stop Emma voice' }).isVisible())) {
-    throw new Error('pausing the illustration stopped the voice');
-  }
+  await motionStopped();
+  if (!(await activeVoice('Emma').isVisible())) throw new Error('pausing motion stopped the voice');
+  await page.getByRole('button', { name: 'Resume illustration' }).click({ timeout: 3000 });
+  if ((await voiceMotion()) <= beforePause) throw new Error('voice animation restarted instead of resuming');
   await lewis.click({ timeout: 3000 });
-  await page.getByRole('button', { name: 'Stop Lewis voice' }).waitFor({ timeout: 3000 });
   await emma.waitFor({ timeout: 3000 });
+  await voiceMotion();
+  await page.locator('.speaker').evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom + 2));
+  await motionStopped();
+  if (!(await activeVoice('Lewis').isVisible())) throw new Error('scrolling cut off the voice');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('.speaker').scrollIntoViewIfNeeded();
+  await page.locator('.motion').waitFor({ state: 'detached', timeout: 3000 });
+  if (!(await activeVoice('Lewis').isVisible())) throw new Error('reduced motion stopped playback');
+  if (await page.locator('.speaker').evaluate((el) => el.getAnimations({ subtree: true }).length)) {
+    throw new Error('the speaker moved during reduced-motion playback');
+  }
   await lewis.waitFor({ timeout: 5500 });
   if (await page.locator('.sound-error').textContent()) throw new Error('voice preview failed');
   if (sounds.length !== 3 || sounds.some((url) => !url.startsWith(base + '/'))) {
     throw new Error('the two voice previews must use local files');
   }
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const label of ['Request', 'Update']) {
     const pad = page.getByRole('button', { name: 'Play ' + label + ' sound' });
     await pad.click({ timeout: 3000 });

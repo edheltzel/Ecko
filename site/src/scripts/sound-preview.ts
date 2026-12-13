@@ -30,10 +30,17 @@ export function enablePreviews(panel: Element, speaker: Element, canMove: () => 
   let context: AudioContext | undefined;
   let current: AbortController | undefined;
   let tracks: Animation[] = [];
+  let playing: { buffer: AudioBuffer; start: number } | undefined;
   const stop = () => current?.abort();
-  const stopMotion = () => {
-    for (const track of tracks) track.cancel();
-    tracks = [];
+  const syncMotion = () => {
+    if (!playing || !context || !canMove()) {
+      for (const track of tracks) track.cancel();
+      tracks = [];
+    } else if (!tracks.length) {
+      const elapsed = (context.currentTime - playing.start) * 1000;
+      tracks = illuminate(speaker, playing.buffer);
+      for (const track of tracks) track.currentTime = elapsed;
+    }
   };
 
   panel.querySelectorAll<HTMLButtonElement>('[data-sound]').forEach((button) => {
@@ -58,7 +65,8 @@ export function enablePreviews(panel: Element, speaker: Element, canMove: () => 
       signal.addEventListener('abort', () => {
         clearTimeout(timeout);
         source?.stop();
-        stopMotion();
+        playing = undefined;
+        syncMotion();
         button.removeAttribute('data-playing');
         button.setAttribute('aria-label', label);
         current = undefined;
@@ -84,9 +92,11 @@ export function enablePreviews(panel: Element, speaker: Element, canMove: () => 
         node.buffer = buffer;
         node.connect(gain).connect(audio.destination);
         node.onended = () => controller.abort();
-        node.start();
+        const start = audio.currentTime;
+        node.start(start);
         source = node;
-        if (canMove()) tracks = illuminate(speaker, buffer);
+        playing = { buffer, start };
+        syncMotion();
       } catch {
         if (!signal.aborted) {
           error.textContent = 'Could not play the sound. Try again.';
@@ -100,5 +110,5 @@ export function enablePreviews(panel: Element, speaker: Element, canMove: () => 
     void context?.close();
     context = undefined;
   });
-  return { stop, stopMotion };
+  return { stop, syncMotion };
 }

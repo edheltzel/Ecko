@@ -52,8 +52,8 @@ if (speaker && template && toggle) {
   if (panel && previews) template.after(panel);
 
   const update = () => {
-    if (!visible || document.hidden) previews?.stop();
-    else if (!canMove()) previews?.stopMotion();
+    if (document.hidden) previews?.stop();
+    else previews?.syncMotion();
     if (fixed || still || reduced.matches) toggle.remove();
     else if (!toggle.isConnected) template.after(toggle);
     for (const animation of animations) {
