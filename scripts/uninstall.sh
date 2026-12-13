@@ -30,6 +30,11 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+if [ "$CHECK_ONLY" -eq 0 ]; then
+  . "$SCRIPT_DIR/dictation-lock.sh"
+  require_dictation_closed
+fi
+
 if [ "$KEEP_REGISTRATIONS" -eq 0 ]; then
   installed="$(bash "$SCRIPT_DIR/install.sh" --list-installed)"
   adapters=()
@@ -55,6 +60,7 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
   [ -f "$PLIST_PATH" ] && echo "would remove LaunchAgent: $PLIST_PATH" || echo "= no LaunchAgent at $PLIST_PATH"
   [ -d "$PAYLOAD_HOME" ] && echo "would remove payload: $PAYLOAD_HOME" || echo "= no payload at $PAYLOAD_HOME"
   [ -d "$HOME/Library/Application Support/ecko/Ecko.app" ] && echo "would remove menu bar app: $HOME/Library/Application Support/ecko/Ecko.app"
+  [ ! -f "$HOME/Library/LaunchAgents/com.echo.menu.plist.migrated-pending" ] || echo "would retire pending Echo menu migration"
   shim_status="$(bash "$SCRIPT_DIR/cli-shim.sh" status)"
   case "$shim_status" in installed\ *) shim_link="${shim_status#installed }"; echo "would remove command line tool: ${shim_link%% -> *}" ;; esac
   echo "= would preserve logs: $LOG_PATH"
@@ -62,6 +68,10 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
     echo "= would preserve persona config: $CONFIG_FILE"
   fi
   exit 0
+fi
+
+if [ -f "$HOME/Library/LaunchAgents/com.ecko.menu.plist" ] || [ -f "$HOME/Library/LaunchAgents/com.echo.menu.plist.migrated-pending" ] || [ -d "$HOME/Library/Application Support/ecko/Ecko.app" ]; then
+  ( . "$SCRIPT_DIR/menubar.sh"; cmd_uninstall )
 fi
 
 if launchctl list 2>/dev/null | grep -E "[[:space:]]${SERVICE_NAME//./\\.}$" >/dev/null 2>&1; then
@@ -74,10 +84,6 @@ echo "OK removed LaunchAgent $SERVICE_NAME"
 if [ -d "$PAYLOAD_HOME" ]; then
   rm -rf "$PAYLOAD_HOME"
   echo "OK removed daemon payload $PAYLOAD_HOME"
-fi
-
-if [ -f "$HOME/Library/LaunchAgents/com.ecko.menu.plist" ] || [ -d "$HOME/Library/Application Support/ecko/Ecko.app" ]; then
-  bash "$SCRIPT_DIR/menubar.sh" uninstall
 fi
 
 shim_rc=0

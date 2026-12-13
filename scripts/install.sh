@@ -605,8 +605,7 @@ migrate_legacy_service() {
 }
 
 # The Echo menu bar app (com.echo.menu) is a daemon client pinned to the old
-# label and port lookup. Stop it and quarantine its plist like a legacy service;
-# retire_legacy_support installs the Ecko app in its place after a healthy reload.
+# label and port lookup. Keep its plist quarantined while the replacement builds.
 migrate_legacy_menu() {
   local migrated=0
   if is_loaded "$LEGACY_MENU_LABEL"; then
@@ -616,16 +615,20 @@ migrate_legacy_menu() {
     migrated=1
   fi
   if [ -f "$LEGACY_MENU_PLIST" ]; then
-    local backup
-    backup="${LEGACY_MENU_PLIST}.migrated-$(date +%Y%m%d%H%M%S)"
-    echo "> Quarantining legacy LaunchAgent plist: $backup"
-    mv "$LEGACY_MENU_PLIST" "$backup"
-    MIGRATED_BACKUPS+=("$backup")
+    local pending="$LEGACY_MENU_PLIST.migrated-pending"
+    if [ -e "$pending" ]; then
+      local archived
+      archived="$(mktemp "${LEGACY_MENU_PLIST}.migrated-XXXXXXXX")"
+      mv "$pending" "$archived"
+    fi
+    mv "$LEGACY_MENU_PLIST" "$pending"
+    MIGRATED_BACKUPS+=("$pending")
+    migrated=1
+  elif [ -f "$LEGACY_MENU_PLIST.migrated-pending" ]; then
     migrated=1
   fi
   if [ "$migrated" -eq 1 ]; then
     LEGACY_MENU_MIGRATED=1
-    MIGRATED_LEGACY+=("$LEGACY_MENU_LABEL")
   fi
 }
 
@@ -695,7 +698,12 @@ retire_legacy_support() {
   fi
   if [ "$LEGACY_MENU_MIGRATED" -eq 1 ]; then
     echo "> Installing the Ecko menu bar app in place of Echo's"
-    bash "$SCRIPT_DIR/menubar.sh" install || echo "WARN: the Ecko menu bar app did not install; run: cli/ecko menubar install" >&2
+    if bash "$SCRIPT_DIR/menubar.sh" install; then
+      MIGRATED_LEGACY+=("$LEGACY_MENU_LABEL")
+    else
+      echo "$LEGACY_MENU_LABEL migration pending. Retry with: cli/ecko menubar install"
+      echo "WARN: the Ecko menu bar app did not install" >&2
+    fi
   fi
 }
 
@@ -960,7 +968,7 @@ check_installation() {
   fi
 
   local legacy_item
-  for legacy_item in "$HOME/Library/LaunchAgents/com.echo.plist" "$LEGACY_MENU_PLIST"; do
+  for legacy_item in "$HOME/Library/LaunchAgents/com.echo.plist" "$LEGACY_MENU_PLIST" "$LEGACY_MENU_PLIST.migrated-pending"; do
     if [ -e "$legacy_item" ]; then
       printf '      STALE pre-rename Echo install: %s (install migrates it)\n' "$legacy_item"
       stale=1
@@ -1144,7 +1152,7 @@ print_migration_summary() {
   echo "  log:     $LOG_PATH"
   local backup
   for backup in ${MIGRATED_BACKUPS[@]+"${MIGRATED_BACKUPS[@]}"}; do
-    echo "  kept:    $backup"
+    if [ -f "$backup" ] && [ "$backup" != "$LEGACY_MENU_PLIST.migrated-pending" ]; then echo "  kept:    $backup"; fi
   done
   echo "  kept for reference only; never reload a legacy service. To stop Ecko: cli/ecko uninstall"
 }

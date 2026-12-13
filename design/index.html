@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ecko / Design and migration</title>
+  <script>document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'</script>
+  <link rel="stylesheet" href="patterns/tokens.css">
+  <link rel="stylesheet" href="patterns/patterns.css">
+  <link rel="stylesheet" href="ecko.css">
+  <style>
+    @font-face { font-family: 'Geist Variable'; font-weight: 100 900; src: url('../site/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') }
+    @font-face { font-family: 'Geist Mono Variable'; font-weight: 100 900; src: url('../site/node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') }
+    .wordmark i { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 12px var(--accent) }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+    .toolbar .eyebrow { margin-right: auto }
+    button { min-height: 40px }
+    .hero__copy { padding-block: var(--stack) 28px }
+    .hero__row { margin-top: 20px }
+    .pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--gutter); margin: 20px 0 }
+    figure { margin: 0; min-width: 0 }
+    figure figcaption { display: flex; justify-content: space-between; margin-bottom: 8px }
+    figure a { display: block; overflow: auto; height: min(54vh, 560px); border: 1px solid var(--edge); background: var(--surface); scrollbar-width: thin }
+    figure img { display: block; margin: auto; max-width: 100% }
+    .pair[data-width="375"] { max-width: 800px; margin-inline: auto }
+    .palette { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(170px,100%),1fr)); gap: 16px }
+    .palette span { display: block; height: 80px; margin-bottom: 8px; border: 1px solid var(--edge) }
+    .palette small { display: block; color: var(--muted); overflow-wrap: anywhere }
+    .spec { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: baseline; padding: 20px 0; gap: 8px }
+    .spec > * { margin: 0 }
+    .spec small { color: var(--muted) }
+    .samples { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(380px,100%),1fr)); gap: 24px }
+    .samples > * { padding: 24px; min-width: 0 }
+    .samples > * > * + * { margin-top: 18px }
+    .meter { --tone: var(--accent) }
+    .table td:first-child { font-weight: 600 }
+    .table td:nth-child(even) { font-family: var(--font-mono) }
+    .drift { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 4px }
+    .site-footer { margin-top: var(--stack) }
+    @media (width < 45rem) {
+      .pair, .spec { grid-template-columns: 1fr }
+      .spec small { order: -1 }
+      .table thead { display: none }
+      .table tr { display: grid; grid-template-columns: 74px minmax(0,1fr); padding: 16px 0; border-bottom: 1px solid var(--line) }
+      .table td { padding: 6px 0; border: none }
+      .table td:first-child { grid-column: 1 / -1; font-size: 18px }
+      .table td:nth-child(even)::before { display: block; font-size: 11px; color: var(--muted) }
+      .table td:nth-child(2)::before { content: 'Before' }
+      .table td:nth-child(4)::before { content: 'After' }
+      .toolbar .eyebrow { flex-basis: 100% }
+      .hero__cta a { min-height: 40px }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+  </style>
+</head>
+<body id="top">
+<header class="site-header">
+  <div class="column site-header__bar">
+    <a class="wordmark" href="#top"><i></i>Ecko</a>
+    <nav class="site-header__nav" aria-label="Guide"><a class="tab" href="#compare">Compare</a><a class="tab" href="#audit">Audit</a><a class="tab" href="#tokens">Tokens</a><a class="tab" href="#type">Type</a><a class="tab" href="#patterns">Patterns</a><a class="tab" href="#motion">Motion</a></nav>
+    <div class="site-header__actions"><button class="toggle" id="theme" aria-pressed="false">Dark mode</button><a class="btn-primary btn-lg" id="preview" href="views/after-1280-light.webp">Full view</a></div>
+  </div>
+</header>
+<main>
+  <section class="hero" aria-labelledby="compare">
+    <div class="hero__field dots dots-fade"></div>
+    <div class="column hero__copy">
+      <p class="eyebrow">Ecko / Landing page / 13 Dec 2026</p>
+      <h1 id="compare" class="display-2" style="margin-top:20px">Same speaker. New layout.</h1>
+      <div class="hero__row">
+        <p class="lede">The shared layout now uses Ecko’s colours, fonts and original interactive speaker.</p>
+        <div class="hero__cta"><a class="btn btn-lg" href="#audit">What changed?</a><a class="btn-quiet btn-lg" href="#patterns">See patterns</a></div>
+      </div>
+    </div>
+  </section>
+  <div class="column">
+    <div class="toolbar" role="group" aria-label="Screenshot width">
+      <span class="eyebrow">Choose a capture</span>
+      <button class="toggle" data-size="375">375px</button>
+      <button class="toggle" data-size="768">768px</button>
+      <button class="toggle" data-size="1280">1280px</button>
+    </div>
+    <div class="pair">
+      <figure><figcaption class="eyebrow eyebrow--ink">Before<span aria-hidden="true">↗</span></figcaption><a data-phase="before"><img alt="Before migration: full Ecko landing page"></a></figure>
+      <figure><figcaption class="eyebrow eyebrow--ink">After<span aria-hidden="true">↗</span></figcaption><a data-phase="after"><img alt="After migration: full Ecko landing page"></a></figure>
+    </div>
+    <p class="mono">Chrome / Astro 7.3.3 / Reduced motion. Scroll each page or select it to open the full capture.</p>
+  </div>
+  <section class="column section" aria-labelledby="audit">
+    <header class="section-head">
+      <span class="eyebrow eyebrow--ink">01</span>
+      <div><h2 class="display-2" id="audit">Before and after</h2><p class="lede lede--sm">Same follows the shared rules. Skin belongs to Ecko. Drift marks a difference from the reference.</p></div>
+    </header>
+    <table class="table"><thead><tr><th>Layer</th><th>Before</th><th>Original site</th><th>After</th><th>Current site</th></tr></thead>
+      <tbody>
+        <tr><td>Principles</td><td class="drift">Drift</td><td>Rounded cards and glows</td><td>Same</td><td>Ink rules and 2px corners outside the original art and mark.</td></tr>
+        <tr><td>Tokens</td><td>Skin</td><td>Rose, warm paper, slate</td><td>Skin</td><td>Shared names read Ecko colours. Nimbus keeps its own neutral contrast.</td></tr>
+        <tr><td>Theme</td><td>Same</td><td>Auto, light and dark</td><td>Same</td><td>Both routes read ecko-theme before paint and migrate echo-theme.</td></tr>
+        <tr><td>Type</td><td class="drift">Drift</td><td>40px to 58px headline</td><td>Same</td><td>56px to 196px. Geist and Geist Mono stay. On narrow screens the title wraps.</td></tr>
+        <tr><td>Layout</td><td class="drift">Drift</td><td>1136px stage, 24px margins, 80px sections</td><td>Same</td><td>1440px column, 16px to 44px gutters, 52px to 96px sections. The speaker keeps its original stage.</td></tr>
+        <tr><td>Skeleton</td><td class="drift">Drift</td><td>Absolute header, three unnumbered sections, text footer</td><td>Same</td><td>Sticky tabs, four numbered sections, trust, closing action and wordmark.</td></tr>
+        <tr><td>Patterns</td><td class="drift">Drift</td><td>Three cards, detached links, rounded buttons</td><td>Same</td><td>Joined cells, linked command rows and ink buttons.</td></tr>
+        <tr><td>Motion</td><td>Skin</td><td>3.6s speaker loop, local samples</td><td>Skin</td><td>Original Web Animations and recorded audio, not a new animation or synthetic sounds.</td></tr>
+        <tr><td>Accessibility</td><td>Same</td><td>Skip link, labelled controls, reduced motion</td><td>Same</td><td>Keyboard contrast, theme and layout checks pass.</td></tr>
+        <tr><td>Art controls</td><td class="drift">Drift</td><td>Pause and play use changing labels</td><td class="drift">Drift</td><td>Kept the finished controls as requested. They use action labels instead of aria-pressed.</td></tr>
+      </tbody>
+    </table>
+    <div class="panel rows">
+      <p class="eyebrow">Landing page order</p>
+      <ol class="tags"><li class="tag">Sticky header</li><li class="tag">Hero + speaker</li><li class="tag">01 How it works</li><li class="tag">02 Commands</li><li class="tag">03 Guides</li><li class="tag">04 Privacy</li><li class="tag">Closing action</li><li class="tag">Footer</li></ol>
+    </div>
+  </section>
+  <section class="column section" aria-labelledby="tokens">
+    <header class="section-head">
+      <span class="eyebrow eyebrow--ink">02</span>
+      <div><h2 class="display-2" id="tokens">Paper and ink</h2><p class="lede lede--sm">Switch dark mode to see the current theme. Rose marks activity, not body text.</p></div>
+    </header>
+    <div class="palette"></div>
+    <div class="cells cells--4"><div class="cell"><div class="cell__top">Column</div><h3>1440px</h3></div><div class="cell"><div class="cell__top">Gutter</div><h3>16 to 44px</h3></div><div class="cell"><div class="cell__top">Section</div><h3>52 to 96px</h3></div><div class="cell"><div class="cell__top">Stack</div><h3>36 to 64px</h3></div></div>
+  </section>
+  <section class="column section" aria-labelledby="type">
+    <header class="section-head">
+      <span class="eyebrow eyebrow--ink">03</span>
+      <div><h2 class="display-2" id="type">Two voices</h2><p class="lede lede--sm">Geist for words. Geist Mono for labels, numbers and commands. Sizes below follow this window.</p></div>
+    </header>
+    <div class="rows">
+      <div class="spec"><p class="display-1">Hear it.</p><small class="mono">display-1 / <span></span> / 700 / 0.97</small></div>
+      <div class="spec"><p class="display-2">On your Mac.</p><small class="mono">display-2 / <span></span> / 680 / 0.9</small></div>
+      <div class="spec"><p class="display-3">Install once.</p><small class="mono">display-3 / <span></span> / 680 / 0.95</small></div>
+      <div class="spec"><p class="lede">Ecko speaks when an agent finishes.</p><small class="mono">lede / <span></span> / 400 / 1.375</small></div>
+      <div class="spec"><p class="">You can switch between speech and tones.</p><small class="mono">body / <span></span> / 400 / 1.55</small></div>
+      <div class="spec"><p class="eyebrow">Notification playback</p><small class="mono">eyebrow / <span></span> / 500 / 1.55</small></div>
+      <div class="spec"><p class="num">01   02   03   04</p><small class="mono">num / <span></span> / 600 / tabular</small></div>
+    </div>
+  </section>
+  <section class="column section" aria-labelledby="patterns">
+    <header class="section-head">
+      <span class="eyebrow eyebrow--ink">04</span>
+      <div><h2 class="display-2" id="patterns">Patterns</h2><p class="lede lede--sm">Try the controls on this page. They change this guide only.</p></div>
+    </header>
+    <div class="samples">
+      <div class="panel"><p class="eyebrow">Actions and form</p>
+        <form id="demo">
+          <label>Sample label <input class="input" maxlength="24" value="Ready" required></label>
+          <div class="tags"><button class="btn-primary" type="submit">Apply</button><button class="btn" type="reset">Reset</button><button class="btn-danger" type="button" id="clear">Clear</button></div>
+        </form>
+        <p class="callout">Result: <output>Ready</output></p>
+      </div>
+      <div class="paper-card"><p class="eyebrow">Paper, stamp and tags</p>
+        <span class="stamp">Local preview</span>
+        <h3 class="display-3">Done. Tests pass.</h3>
+        <div class="tags"><span class="tag tag--ink">Speech</span><span class="tag">Tones</span><span class="tag">Silent</span></div>
+      </div>
+      <div class="panel-flush"><p class="eyebrow">Data, tile, key and meter</p>
+        <div class="toolbar"><span class="tile tile--ink">01</span><span class="chip">macOS</span><kbd class="kbd">⌘</kbd><span class="num">75%</span></div>
+        <span class="meter"><i style="width:75%"></i></span>
+      </div>
+      <a class="panel" href="#tokens"><p class="eyebrow">Linked panel ↗</p><h3>Inspect the colour tokens</h3><p>Hover lifts this panel by 2px.</p></a>
+    </div>
+  </section>
+  <section class="column section" aria-labelledby="motion">
+    <header class="section-head">
+      <span class="eyebrow eyebrow--ink">05</span>
+      <div><h2 class="display-2" id="motion">Motion and sound</h2><p class="lede lede--sm">The speaker pauses offscreen or in a hidden tab. Visitors choose when to play each recording.</p></div>
+    </header>
+    <div class="cells cells--2">
+      <div class="cell"><div class="cell__top">§1</div><h3>Reduced motion</h3><p>The speaker stays still. Hover transitions and smooth scrolling stop. Audio remains available.</p></div>
+      <div class="cell"><div class="cell__top">§2</div><h3>Timing</h3><p>Actions take 140ms, panels 180ms, entrances 420ms and meters 600ms. The original speaker loop takes 3.6s.</p></div>
+    </div>
+    <div class="closing"><p class="display-3">Review the new page.</p><a class="btn-primary btn-lg" href="#compare">Compare captures</a></div>
+  </section>
+</main>
+<footer class="site-footer"><div class="column site-footer__bar"><a class="wordmark" href="#top"><i></i>Ecko</a><p>Mail Clerk patterns / Ecko skin / Local reference</p></div></footer>
+<script>
+  const root = document.documentElement;
+  const theme = document.querySelector('#theme');
+  const sizes = document.querySelectorAll('[data-size]');
+  const pair = document.querySelector('.pair');
+  let width = innerWidth < 640 ? 375 : 1280;
+  for (const key of ['page','ink','muted','line','edge','surface','panel','soft','dot','stop','accent']) {
+    const swatch = document.createElement('div');
+    swatch.className = 'mono';
+    swatch.innerHTML = '<span style="background:var(--' + key + ')"></span>--' + key + '<small data-key="' + key + '"></small>';
+    document.querySelector('.palette').append(swatch);
+  }
+  function render() {
+    theme.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
+    pair.dataset.width = width;
+    for (const button of sizes) button.setAttribute('aria-pressed', String(Number(button.dataset.size) === width));
+    for (const link of pair.querySelectorAll('a')) {
+      const src = 'views/' + link.dataset.phase + '-' + width + '-' + root.dataset.theme + '.webp';
+      link.href = src;
+      link.querySelector('img').src = src;
+      link.scrollTop = 0;
+    }
+    document.querySelector('#preview').href = pair.querySelector('[data-phase="after"]').href;
+    for (const label of document.querySelectorAll('[data-key]')) label.textContent = getComputedStyle(root).getPropertyValue('--' + label.dataset.key).trim();
+  }
+  function measure() {
+    for (const row of document.querySelectorAll('.spec')) row.querySelector('span').textContent = getComputedStyle(row.querySelector('p')).fontSize;
+  }
+  for (const button of sizes) button.onclick = () => { width = Number(button.dataset.size); render(); };
+  theme.onclick = () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; render(); };
+  const form = document.querySelector('#demo');
+  const input = form.querySelector('input');
+  const result = document.querySelector('output');
+  form.onsubmit = event => { event.preventDefault(); result.textContent = input.value; };
+  form.onreset = () => { result.textContent = input.defaultValue; };
+  document.querySelector('#clear').onclick = () => { input.value = ''; result.textContent = 'Empty'; input.focus(); };
+  addEventListener('resize', measure);
+  measure();
+  render();
+</script>
+</body>
+</html>

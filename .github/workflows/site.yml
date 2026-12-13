@@ -8,6 +8,7 @@ on:
     branches: [dev, master]
     paths:
       - "site/**"
+      - "design/patterns/**"
       - "docs/**"
       - "README.md"
       - "SECURITY.md"
@@ -16,6 +17,7 @@ on:
     branches: [dev, master]
     paths:
       - "site/**"
+      - "design/patterns/**"
       - "docs/**"
       - "README.md"
       - "SECURITY.md"

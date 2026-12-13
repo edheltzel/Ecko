@@ -261,7 +261,7 @@ your setup carries over:
   reconciliation, and removal all honor the selected path; selectors stay in the environment,
   not config.json. See the [adapter registration contract](adapters.md#registration-contract---reconcile-and-prune-issue-77).
 - **Service.** The installer unloads the old `com.echo` and `com.echo.menu` LaunchAgents,
-  quarantines their plists, and installs `com.ecko` and `com.ecko.menu`. The staged payload moves
+  quarantines their plists, and installs the `com.ecko` daemon. The menu app uses macOS Open at Login, not a LaunchAgent. The staged payload moves
   to `~/Library/Application Support/ecko/`, and the old menu bar app is removed.
 - **Commands.** `cli/echo` still works for one release: it warns and runs `cli/ecko`. Host
   commands are now `/ecko-mute`, `/ecko-mode`, `/ecko-voice`, and the `ecko_ask` tool; the

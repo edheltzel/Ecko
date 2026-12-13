@@ -48,7 +48,7 @@ cli/ecko mode speech|sounds|silent|status   # global: sounds plays request/done/
 cli/ecko replay [n]         # re-speak last n spoken lines (default 1, max 10)
 cli/ecko banner on|off|status               # global macOS banner switch
 cli/ecko feedback on|off|status             # speech mode plays the slot sound before speaking
-cli/ecko menubar install|uninstall|status   # Swift menu bar app (LaunchAgent com.ecko.menu)
+cli/ecko menubar install|uninstall|status   # Swift menu bar app (SMAppService.mainApp; migrate com.ecko.menu or pre-rename com.echo.menu without re-enabling a disabled item)
 cli/ecko cli install|uninstall|status       # link the `ecko` command onto PATH (scripts/cli-shim.sh; the app's menu item runs the same script)
 cli/ecko voice <name> <edge-tts-voice-id>   # fallback persona for any harness without its own → ~/.config/ecko/config.json
 cli/ecko update [--check]    # re-stage payload + reload
@@ -97,7 +97,7 @@ This checkout is a GitButler workspace (`but`). Use `but` for git writes. Never 
 
 - Validate changes autonomously with `no-mistakes axi run --yes --intent "<full user intent and decisions>"`. If the 8m wait times out, rerun `no-mistakes axi run` to reattach, not as a failure. Follow `branch_sync.next_action`.
 - Stop only for protected-path or test-unvalidated-work refusals or a real ask-user product decision.
-- Run from a plain clone with the feature branch checked out because GitButler's workspace branch hides feature branches from the gate. Do not use it for a promotion PR into `master`: the pipeline rebases onto its base and breaks the required merge commit.
+- Run from a plain clone with the feature branch checked out because GitButler's workspace branch hides feature branches from the gate. Branch from current `master` and target `master` directly with the PR.
 
 ```bash
 bun install                 # links @ecko/shared into each adapter package (required)
@@ -151,16 +151,6 @@ no bun) to name the versioned daemon payload dir; nothing at daemon runtime read
 hand-write it. Contributors and agents must not add or edit entries on a feature branch.
 **Flow:** feature branch → PR → reviewer sign-off → **Ed merges** → tag `vX.Y.Z` +
 GitHub release. **Ed owns all merges; never push directly to `master`** (see Invariants).
-One standing exception: an agent may squash-merge its own **low-risk** PR once CI is green
-and the branch is current. Low risk means the diff touches only docs and tests (no `core/`,
-`shared/`, `adapters/`, `scripts/`, `cli/`, `converse/`, or CI). Everything else, and every
-promotion into `master`, waits for Ed.
-
-**Promotion PRs into `master` must be merge-committed, never squashed.** Squashing one
-collapses the merge and drops the source branch from `master`'s ancestry, recreating the
-divergence that makes the *next* promotion phantom-conflict (bit us on #74). If a promotion
-is squashed anyway, immediately restore the source branch as an ancestor of `master` with a
-real merge commit (favor master's version/CHANGELOG).
 
 **npm.** The root package publishes as `ecko-cli`; the `ecko-cli`, `agent-echo`, and `ecko`
 bins all run `cli/ecko-cli`. Keep `cli/agent-echo` as a compatibility launcher for installed
@@ -217,9 +207,10 @@ Essentials below; full layout in [ARCHITECTURE.md](ARCHITECTURE.md).
 | Neutral install/lifecycle · clone-independent payload staging · rollback on an unhealthy reload · harness catalog CLI | `scripts/` (`install.sh` `stage_payload`, `rollback_payload`, `harness-catalog.ts`) |
 | Port every lifecycle script + `cli/ecko` talks to (config.json, deprecated process PORT, then 3246; never parses dotenv files) | `scripts/ecko-port.sh` |
 | npm entry point `ecko-cli` (stages a stable source copy, then delegates to `cli/ecko`) · stable `ecko` control/diagnostic CLI · default-persona writer · dotenv→JSON config migration | `cli/ecko-cli`, `cli/agent-echo` (compatibility), `cli/ecko`, `scripts/set-default-voice.ts`, `scripts/migrate-config.ts` |
-| Menu bar app: Swift package, a daemon client only (`EckoMenuCore` model + `EckoMenu` AppKit panel with SwiftUI content) · build/install script · command line tool link (bundled into the app as Contents/Resources/cli-shim.sh + bin/ecko with ecko-cli and agent-echo aliases) | `menubar/`, `scripts/menubar.sh`, `scripts/cli-shim.sh` |
+| Menu bar app: Swift package, a daemon client only (`EckoMenuCore` model + `EckoMenu` AppKit panel with SwiftUI content; keep [row help](docs/mute-dashboard.md#menu-bar) keyboard and VoiceOver accessible even for disabled settings) · build/install script · command line tool link (bundled into the app as Contents/Resources/cli-shim.sh + bin/ecko with ecko-cli and agent-echo aliases) | `menubar/`, `scripts/menubar.sh`, `scripts/cli-shim.sh` |
 | Isolated adapter e2e (never touches the running daemon) | `tests/e2e-adapters.sh` |
 | Isolated voice-ask e2e (own core + own coordinator, stand-in recorder) | `tests/e2e-converse.sh` |
+| Landing design system and local reference | [DESIGN.md](DESIGN.md), [design/](design/index.html). Keep `design/patterns/patterns.css` identical to the shared reference; Ecko accessibility overrides belong in `design/ecko.css`. |
 | Public website at ecko.edheltzel.codes: Nimbus/Astro landing + docs read from the repo's Markdown at build time (npm, isolated from Bun) | `site/` (contract: `site/AGENTS.md`) |
 | Version · workspace members · changelog | `package.json`, `CHANGELOG.md` |
 
@@ -250,6 +241,7 @@ Essentials below; full layout in [ARCHITECTURE.md](ARCHITECTURE.md).
 - Do not call `server.stop()` from a test file's `afterAll`. `export const server` in `core/server.ts` is a singleton cached across every test file (Bun module cache); stopping it from one file tears it down for siblings that fetch it - the source of the #47 flake (`port 0` / connection refused, nondeterministic with file order). The ephemeral `PORT=0` server is reclaimed on `bun test` process exit.
 - Open the menu bar config from the locally resolved path as a regular document in a text editor. Never open a daemon-reported config path through Launch Services.
 - Keep native banners host-neutral: core publishes only to the newest opted-in `/events?visual=1` client and falls back to AppleScript on failure, disconnect, or missing ack within two seconds. The app owns Notification Center and click validation; duplicate notification-click launches must forward panel requests to the running instance before quitting (`PanelRequestRelay`, covered by Swift model tests). Never test it with the live bundle. `tests/core/visual-client.test.ts` and the Swift model tests cover the wire contract. `scripts/menubar.sh` must sign and register the bundle with LaunchServices before launchd executes it.
+- Dictation is not a voice ask. Only the user-launched foreground `EckoDictation` accessory may capture. Keep its single Stage Manager overlay key, active and visible with a live session grant, OS permission, on-device recognition and a confirmed idle reservation. Window level never substitutes for focus. Keep the menu agent, web page and daemon microphone-free. Reject aliases of the external capture file before granting Dictation. Never overwrite it; read both independent live-PID guards before speech. Keep a finalized result for manual review only if focus changes during release; explicit cancellation or session end discards it. Never persist transcripts or levels. Copy and verified field insertion require explicit per-session opt-in beyond the dashboard. Never synthesize keystrokes or submit. Keep cleanup local and require review on edits or failure. See [Dictation](docs/mute-dashboard.md#dictation).
 - Do not let an always-on process open the microphone. macOS attributes a microphone request to the responsible process, and a background service gets none: a spike measured "Failed to fetch responsible file descriptor", no prompt surface and no grant, while the same capture spawned from the host terminal attributed to the terminal app and delivered audio. So `ecko-converse`'s coordinator books and sequences, the calling host captures, and there is no LaunchAgent for it. Source-level regression checks in `tests/converse/architecture-invariants.test.ts` catch direct coordinator capture imports and subprocess calls; they are not runtime ancestry enforcement.
 - Do not let `ecko_ask` reach capture without a live host-session consent grant. Pi and omp keep the grant only in their active extension instance; MCP keeps it only for its stdio process because the protocol publishes no narrower conversation lifecycle. Denials are sticky for that session, missing UI fails closed, and no consent state is persisted. Exact surfaces and expiry: `docs/converse.md`.
 - Do not speak a converse question while capture state is non-idle, and do not open the microphone before this request's playback completes and core grants its reservation. The coordinator generates the reservation id before `/notify`, releases it on every pre-grant exit, and rebases both core and booking leases at the capture grant. Core's guard would otherwise hold back the question, or a lost response could strand playback. The capture owner writes its OWN pid because core honors a non-idle state only while that pid is alive.
