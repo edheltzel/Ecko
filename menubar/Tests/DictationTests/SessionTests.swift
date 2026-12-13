@@ -40,6 +40,8 @@ private final class Stub: CaptureIO, DictationOrigin, InsertionTarget {
     var canInsert = true
     var canCopy = true
     var destinations = 0
+    var fieldChanged = false
+    var isCurrent: Bool { !fieldChanged }
     var copies = [String]()
     var insertions = [String]()
     var onRestore: (() -> Void)?
@@ -240,6 +242,26 @@ struct SessionTests {
         #expect(io.copies == (scenario == "matched" ? ["hello"] : []))
         #expect(session.text == (["unavailable", "changed", "clipboard", "secure", "menuDismissed", "lostFocus"].contains(scenario) ? "hello" : ""))
         if scenario == "menuDismissed" { #expect(session.notice.contains("Copy")) }
+    }
+
+    @Test func fieldChangedDuringHoldFallsBackToReview() async throws {
+        let io = Stub()
+        io.foreground = false
+        let session = Session(io: io)
+        var prefs = settings
+        prefs.afterDictation = .paste
+        session.arm(prefs, generation: session.generation, approved: .paste)
+        session.begin(hold: true)
+        try await wait { io.destinations == 1 }
+        #expect(session.phase == .holding)
+        io.fieldChanged = true
+        try await wait { session.phase == .listening }
+        session.finish()
+        io.result?(.success("hello"))
+        try await wait { session.phase == .idle }
+        #expect(io.destinations == 1 && io.restores == 0)
+        #expect(io.insertions.isEmpty && io.copies.isEmpty)
+        #expect(session.text == "hello" && session.notice.contains("Copy"))
     }
 
     @Test func clipboardHoldReturnsFocusWithoutReadingTheField() async throws {

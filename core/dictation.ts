@@ -27,23 +27,33 @@ function validSettings(value: any): boolean {
       term.length <= 80 && !/[\x00-\x1f\x7f]/.test(term));
 }
 
-function guardPath(path: string): string {
-  let parent = dirname(path);
-  try {
-    parent = realpathSync.native(parent);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+function guardPath(path: string): string | null {
+  let head = resolve(path);
+  const tail: string[] = [];
+  for (;;) {
+    try {
+      head = realpathSync.native(head);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      if (lstatSync(head, { throwIfNoEntry: false })) return null;
+      const parent = dirname(head);
+      if (parent === head) break;
+      tail.unshift(basename(head));
+      head = parent;
+    }
   }
-  const absolute = resolve(parent, basename(path));
+  const absolute = join(head, ...tail);
   return process.platform === "darwin" ? absolute.normalize("NFC").toLowerCase() : absolute;
 }
 
 function guardsOverlap(external: string, local: string): boolean {
-  if (guardPath(external) === guardPath(local)) return true;
+  const theirs = guardPath(external);
+  const ours = guardPath(local);
+  if (!theirs || !ours || theirs === ours) return true;
   const other = statSync(external, { bigint: true, throwIfNoEntry: false });
-  if (!other) return lstatSync(external, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
   const owned = statSync(local, { bigint: true, throwIfNoEntry: false });
-  return owned?.dev === other.dev && owned.ino === other.ino;
+  return !!other && owned?.dev === other.dev && owned.ino === other.ino;
 }
 
 function load(path: string): Preferences {
@@ -79,6 +89,7 @@ export async function dictationRequest(req: Request, settings: boolean, config: 
   const data = await req.json().catch(() => null);
   if (!data || typeof data !== "object" || Array.isArray(data)) return invalid();
   try {
+    if (guardsOverlap(path, config)) return conflict();
     if (settings) {
       const value = load(path);
       if (Object.keys(data).length) {
@@ -95,8 +106,8 @@ export async function dictationRequest(req: Request, settings: boolean, config: 
         !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id) ||
         !["acquire", "check", "release"].includes(action)) return invalid();
     if (action === "release") {
-      if (!idleCapture(action, id, pid) && words !== 0) return conflict();
       if (!Number.isSafeInteger(words) || words < 0 || words > 10000) return invalid();
+      if (!idleCapture(action, id, pid) && words !== 0) return conflict();
       if (words > 0) {
         const value = load(path);
         value.words += words;

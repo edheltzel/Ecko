@@ -102,9 +102,13 @@ final class OriginalField: InsertionTarget {
         return OriginalField(app: app, identity: identity)
     }
 
+    var isCurrent: Bool {
+        guard let current = Self.capture(app: app) else { return false }
+        return current.app == app && current.identity == identity
+    }
+
     func insert(_ text: String, valid: () -> Bool) -> Bool {
-        guard valid(), app.isActive, let current = Self.capture(app: app), current.app == app,
-              current.identity == identity, NSWorkspace.shared.frontmostApplication == app,
+        guard valid(), app.isActive, isCurrent, NSWorkspace.shared.frontmostApplication == app,
               !app.isTerminated, app.isActive, !IsSecureEventInputEnabled(), valid() else { return false }
         return AXUIElementSetAttributeValue(identity.field, kAXSelectedTextAttribute as CFString, text as CFString) == .success
     }
