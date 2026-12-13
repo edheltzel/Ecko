@@ -90,10 +90,12 @@ export async function dictationRequest(req: Request, settings: boolean, config: 
   if (!data || typeof data !== "object" || Array.isArray(data)) return invalid();
   try {
     const external = resolveCaptureStatePath();
-    if (guardsOverlap(path, config) || (external && guardsOverlap(path, external))) return conflict();
+    const storageBlocked = () => guardsOverlap(path, config) || (external && guardsOverlap(path, external));
     if (settings) {
+      const writing = Object.keys(data).length > 0;
+      if (writing ? storageBlocked() : guardsOverlap(path, config)) return conflict();
       const value = load(path);
-      if (Object.keys(data).length) {
+      if (writing) {
         if (!Object.keys(data).every(key => ["shortcut", "vocabulary", "appearance", "accent", "afterDictation", "cleanup"].includes(key))) return invalid();
         Object.assign(value, data);
         if (!validSettings(value)) return invalid();
@@ -110,6 +112,7 @@ export async function dictationRequest(req: Request, settings: boolean, config: 
       if (!Number.isSafeInteger(words) || words < 0 || words > 10000) return invalid();
       if (!idleCapture(action, id, pid) && words !== 0) return conflict();
       if (words > 0) {
+        if (storageBlocked()) return conflict();
         const value = load(path);
         value.words += words;
         save(path, value);
@@ -117,7 +120,7 @@ export async function dictationRequest(req: Request, settings: boolean, config: 
       return reply({ id });
     }
     const guard = config + ".dictation-capture.json";
-    if (!external || guardsOverlap(external, guard) || isMicMuted() || isCaptureActive(external) ||
+    if (!external || storageBlocked() || guardsOverlap(external, guard) || isMicMuted() || isCaptureActive(external) ||
         (action === "acquire" && (busy() || isCaptureActive(guard)))) return conflict();
     const expires = idleCapture(action, id, pid);
     if (!expires) return conflict();
