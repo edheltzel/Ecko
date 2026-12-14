@@ -12,6 +12,7 @@
   "exclude": [
     "node_modules",
     "site",
+    "design",
     "adapters/pi",
     "adapters/omp",
     "tests/adapters/pi",
