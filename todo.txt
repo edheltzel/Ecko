@@ -74,3 +74,4 @@ x 2026-12-06 2026-12-06 Fix PR 298 review findings with scratch regression tests
 2026-12-14 Port the site onto design/patterns (unfinished redesign of site.yml, contrast.mjs, Cmd.astro, ThemeToggle.astro, Landing.astro, base.css; hunks in sync backup 20261214-164729.patch) +ecko
 2026-12-14 Native banners later: payload helper app for users without the menu bar +ecko @outstanding
 2026-12-14 Native banners later: iTerm2, WezTerm and kitty tab-level focus (app-level focus already works) +ecko @outstanding
+2026-12-14 Evaluate the shadcn improve skill for DoSkills (shadcn/improve, read-only codebase advisor that writes plans) +doskills
