@@ -2,7 +2,7 @@
 
 One system for every project website. It is written in layers so a project can take all of it and change one layer: the Skin. Rendered reference: [`design/index.html`](design/index.html). Code: [`design/patterns`](design/patterns/README.md). Prompt to apply it to another project: [`design/PROMPT.md`](design/PROMPT.md).
 
-Extracted from Mail Clerk (`src/app/globals.css`, `src/app/page.tsx`, `src/components/landing`) on 2026-12-13.
+Status: proposed design. It was extracted from Mail Clerk (`src/app/globals.css`, `src/app/page.tsx`, `src/components/landing`) on 2026-12-13 and prototyped on the Ecko landing page. Ecko's site has not been migrated onto it; that port is an open task in `todo.txt`.
 
 ## How to compose
 
@@ -160,4 +160,4 @@ All in `design/patterns/patterns.css`.
 | Sound | Silent until a visitor plays a local voice or tone. Pausing the drawing does not stop playback. |
 | Voice | Short, direct and specific about what the Mac runs and what a provider receives. |
 
-The landing page loads `site/src/styles/landing/tokens.css` before the shared library. The library reads those colours by name and supplies the same values when used alone. Nimbus uses `site/src/styles/globals.css` and retains its own type scale, neutral contrast and navigation.
+In the prototype, the landing page loads `site/src/styles/landing/tokens.css` before the shared library. This is not what the site on `master` does today. The library reads those colours by name and supplies the same values when used alone. Nimbus uses `site/src/styles/globals.css` and retains its own type scale, neutral contrast and navigation.
