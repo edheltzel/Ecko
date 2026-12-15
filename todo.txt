@@ -61,3 +61,17 @@ x 2026-12-06 2026-12-06 Fix PR #294 duplicate notification-click panel handoff a
 x 2026-12-06 2026-12-06 Fix PR #295 Codex uninstall from external preserve foreign hooks and remove project/global owned registrations pr:295 +echo +cwd
 x 2026-12-06 2026-12-06 Fix P1 legacy configuration migration and registration selector upgrades from PR 297 +ecko @code
 x 2026-12-06 2026-12-06 Fix PR 298 review findings with scratch regression tests, selector parity, legacy status, safe symlink migration +ecko pr:298 @code
+2026-10-09 Verify Right Option and original-field paste on the Stage Manager build +ecko issue:179 @waiting Ed to approve new isolated session; current success user-reported only, prior build recorded button review report:.worktrees/stt-dictation/.scratch/island-previews.oiMzcanB/verification.md
+2026-12-10 Reconcile a clean voice-roadmap base and establish isolated failing scenarios +ecko id:voice-roadmap-baseline @waiting Ed to resume implementation note:docs/handoffs/2026-12-10-130751-handoff-voice-roadmap.md
+2026-12-10 Make the first spoken reply discoverable in the guide, site and Mac menu +ecko id:voice-roadmap-first-reply dep:voice-roadmap-baseline note:docs/handoffs/2026-12-10-130751-handoff-voice-roadmap.md
+2026-12-10 Add non-recording voice reply readiness checks +ecko id:voice-roadmap-readiness dep:voice-roadmap-first-reply note:docs/handoffs/2026-12-10-130751-handoff-voice-roadmap.md
+2026-12-10 Add host entry, truthful per-attempt status, finish and cancel +ecko id:voice-roadmap-host-entry dep:voice-roadmap-readiness note:docs/handoffs/2026-12-10-130751-handoff-voice-roadmap.md
+2026-12-10 Add private optional review, timing choices and a typed fallback +ecko id:voice-roadmap-privacy-review dep:voice-roadmap-host-entry note:docs/handoffs/2026-12-10-130751-handoff-voice-roadmap.md
+2026-12-10 Show accurate Mac status only where safe attempt ownership is proved +ecko id:voice-roadmap-mac-status dep:voice-roadmap-privacy-review note:docs/handoffs/2026-12-10-130751-handoff-voice-roadmap.md
+2026-12-10 Add explicitly armed, bounded follow-up questions +ecko id:voice-roadmap-follow-ups dep:voice-roadmap-mac-status note:docs/handoffs/2026-12-10-130751-handoff-voice-roadmap.md
+2026-12-10 Verify the voice roadmap across isolated hosts and document supported behavior +ecko id:voice-roadmap-verify dep:voice-roadmap-follow-ups note:docs/handoffs/2026-12-10-130751-handoff-voice-roadmap.md
+2026-12-12 Verify macOS removes the two inactive test rows from Background App Activity after maintenance +ecko id:menubar-test-btm @waiting macOS retains disabled records after both bundles and native registrations were removed; no global reset Both Background App Activity switches are off after a pane refresh.
+2026-12-14 Port the site onto design/patterns (unfinished redesign of site.yml, contrast.mjs, Cmd.astro, ThemeToggle.astro, Landing.astro, base.css; hunks in sync backup 20261214-164729.patch) +ecko
+2026-12-14 Native banners later: payload helper app for users without the menu bar +ecko @outstanding
+2026-12-14 Native banners later: iTerm2, WezTerm and kitty tab-level focus (app-level focus already works) +ecko @outstanding
+2026-12-14 Evaluate the shadcn improve skill for DoSkills (shadcn/improve, read-only codebase advisor that writes plans) +doskills
