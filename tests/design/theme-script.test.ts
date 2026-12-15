@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
 
 const KEY = "k";
 
@@ -21,12 +22,18 @@ function run(script: string, storage: "throw" | string | null, dark: boolean): s
     },
   };
   const matchMedia = () => ({ matches: dark });
-  new Function("localStorage", "matchMedia", "document", script)(localStorage, matchMedia, doc);
+  const context = createContext({ localStorage, matchMedia, document: doc });
+  runInContext('var t = "light";', context);
+  runInContext(script, context);
   return doc.documentElement.dataset.theme;
 }
 
 test("blocked storage falls back to a dark OS", () => {
   expect(run(themeScript(KEY), "throw", true)).toBe("dark");
+});
+test("a preexisting global t does not leak into the theme", () => {
+  expect(run(themeScript(KEY), "throw", true)).toBe("dark");
+  expect(run(themeScript(KEY), null, true)).toBe("dark");
 });
 test("blocked storage falls back to a light OS", () => {
   expect(run(themeScript(KEY), "throw", false)).toBe("light");

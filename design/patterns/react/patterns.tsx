@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export type NavItem = { href: string; label: string };
 
 export function themeScript(storageKey: string): string {
-  return `var t;try{t=localStorage.getItem(${JSON.stringify(storageKey)})}catch(e){}if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t`;
+  return `(function(){var t;try{t=localStorage.getItem(${JSON.stringify(storageKey)})}catch(e){}if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t})()`;
 }
 
 export function SiteHeader({ brand, nav, actions }: { brand: ReactNode; nav: NavItem[]; actions?: ReactNode }) {
