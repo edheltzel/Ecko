@@ -336,7 +336,7 @@ Pi speaks per-turn completions like the Claude Code path, not just the startup g
   [configuration precedence](configuration.md#precedence-and-secrets); an existing host
   process must be relaunched after edits.
 - **Startup line:** Pi says `Pie, ready.` only for process `startup`; new, resume, fork, and
-  reload stay silent. omp says `Oh em pee, ready.`; resume, attach, compact, reload, and known child agents stay silent.
+  reload stay silent. omp says `Oh em pee, ready.`; resume, attach, compact, reload, known child agents, and `--no-session` runs stay silent.
   Set `ECKO_VOICE_GREET_ON_START` to `false` to disable it.
 - **Distinct voice (issue #76, retuned in #81):** Pi and omp share the default `agents.pi`
   mapping in [`core/voices.json`](../core/voices.json). Unlike

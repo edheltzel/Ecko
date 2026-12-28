@@ -134,7 +134,7 @@ function ctxWithCwd(cwd: string, agent?: { parentId?: string; depth?: number; na
     hasUI: true,
     cwd,
     agent,
-    sessionManager: { getSessionFile: () => undefined, getSessionId: () => "session-1" },
+    sessionManager: { getSessionFile: () => "/sessions/session-1.jsonl", getSessionId: () => "session-1" },
     signal: undefined,
     ui: { notify: () => {} },
   };
@@ -211,6 +211,31 @@ describe("integration - omp project override flows through greeting + completion
     await handlers.get("session_start")?.({ reason: "resume" }, ctxWithCwd(projectDir));
     await handlers.get("session_start")?.({}, ctxWithCwd(projectDir, { parentId: "parent", depth: 1, name: "task" }));
     expect(payloads).toHaveLength(0);
+  });
+
+  test("a --no-session probe stays silent on start but still speaks completions", async () => {
+    const payloads: Array<Record<string, unknown>> = [];
+    globalThis.fetch = stubFetch(async (_i, init) => {
+      payloads.push(JSON.parse(String(init?.body)));
+      return new Response("{}", { status: 200 });
+    });
+    const { handlers, api } = createMockOmp();
+    eckoVoiceOmpAdapter(api, loadOmpVoiceConfig(process.env));
+    const base = ctxWithCwd(projectDir);
+    const probe = {
+      ...base,
+      mode: "rpc",
+      sessionManager: { ...base.sessionManager, getSessionFile: () => undefined },
+    };
+
+    await handlers.get("session_start")?.({}, probe);
+    expect(payloads).toHaveLength(0);
+
+    await handlers.get("message_end")?.(
+      { message: { role: "assistant", id: "m1", content: "Done.\n🗣️ Libby: Shipped the fix." } },
+      probe,
+    );
+    expect(payloads.map((payload) => payload.message)).toEqual(["Shipped the fix."]);
   });
 
   test("ECKO_VOICE_GREET_ON_START=false stays silent", async () => {

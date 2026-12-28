@@ -32,13 +32,13 @@ function createMockOmp() {
   };
 }
 
-function context(sessionId = "session-1") {
+function context(sessionId = "session-1", sessionFile?: string) {
   return {
     mode: "tui",
     hasUI: true,
     cwd: "/project",
     sessionManager: {
-      getSessionFile: () => undefined,
+      getSessionFile: () => sessionFile,
       getSessionId: () => sessionId,
     },
     signal: undefined,
@@ -100,7 +100,7 @@ describe("omp HIL announce", () => {
     });
     const { handlers, api } = createMockOmp();
     eckoVoiceOmpAdapter(api, { ...config, greetOnSessionStart: true });
-    const ctx = context();
+    const ctx = context("session-1", "/sessions/session-1.jsonl");
     await handlers.get("session_start")?.({ reason: "startup" }, ctx);
     await handlers.get("tool_approval_requested")?.({
       type: "tool_approval_requested",

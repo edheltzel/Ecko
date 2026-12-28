@@ -52,7 +52,8 @@ omp session started in that repo.
 
 A genuine `session_start` says "Oh em pee, ready." A missing reason still greets.
 Explicit `resume`, `attach`, `compact`, and `reload` reasons stay silent, as do child
-agents (`agent.parentId`, `depth > 0`, or `name` `sub`) and headless runs.
+agents (`agent.parentId`, `depth > 0`, or `name` `sub`), headless runs, and sessions
+without a session file (`omp --no-session`, which Paseo uses to poll for models).
 `ECKO_VOICE_GREET_ON_START=false` disables the greeting. The persona name does not
 change the line. Resume, fork, and `/new` are `session_switch`, not `session_start`.
 
