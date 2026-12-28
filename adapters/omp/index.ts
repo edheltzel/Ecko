@@ -268,6 +268,9 @@ export default function eckoVoiceOmpAdapter(
     askConsent.begin(resolveSessionId(ctx));
     const cfg = resolveConfig(resolveCwd(ctx));
     if (!cfg.greetOnSessionStart || !sessionStartIsUserVisible(event) || isChildAgent(ctx)) return;
+    // Hosts such as Paseo poll omp with `--no-session` in rpc-ui mode, where hasUI is true.
+    // The missing session file is the only thing that sets those probes apart.
+    if (!ctx.sessionManager.getSessionFile()) return;
     await speak(startupGreeting("omp"), ctx);
   });
 

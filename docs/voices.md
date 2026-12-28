@@ -111,7 +111,8 @@ Each genuine harness startup says one fixed line: `Claude code, ready.`, `Jay co
 `Grok, ready.`, `Codex, ready.`, `Pie, ready.`, `Oh em pee, ready.`, `Open code, ready.`, or `Empryo, ready.`.
 The line identifies the harness, not the persona. Persona name and voice still apply to normal
 per-turn speech; the startup line uses the resolved voice. Set `ECKO_VOICE_GREET_ON_START` to
-`false` to silence it. Resume, reload, compact, and known child sessions stay silent.
+`false` to silence it. Resume, reload, compact, and known child sessions stay silent, as does omp with
+`--no-session`.
 
 ### Which voice a harness speaks
 
