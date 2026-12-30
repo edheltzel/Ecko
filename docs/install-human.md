@@ -67,7 +67,8 @@ register paths into it, which keeps them working after the npx cache is cleared.
 command runs that installed copy: `npx ecko-cli doctor`, `npx ecko-cli status`,
 `npx ecko-cli mute on`. Upgrade with `npx ecko-cli@latest update`. `npx ecko-cli where`
 prints the installed source directory. `ecko-cli uninstall` removes the daemon and its
-payload but keeps the source directory, because adapter registrations still point into it.
+payload but keeps the source directory. It removes detected host registrations unless you
+pass `--keep-registrations`.
 
 Bun is still required; the installer stops with an install hint when it is missing. The rest of
 this page shows `cli/ecko` from a clone. Under npm, use `npx ecko-cli` in its place.
@@ -311,7 +312,7 @@ This removes the neutral LaunchAgent and the staged daemon payload (durable daem
 preserving logs, your persona config, and repo files. Prefer `bash scripts/stop.sh` if you
 only want `com.ecko` down until the next `scripts/start.sh`.
 
-It does **not** remove adapter registrations - they survive uninstall, and there is no deregistration tool, so remove them by hand before deleting the repo directory. Which entries, and where: `docs/operations.md`.
+It also removes Ecko's host registrations unless you pass `--keep-registrations`. What it removes, and in what order: [operations.md](operations.md#uninstall).
 
 ## Operations
 

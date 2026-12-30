@@ -229,12 +229,33 @@ answer loopback peers whose `Host` is `localhost:3246` or `127.0.0.1:3246` only 
 `Referer`) is not `http://localhost:3246` or `http://127.0.0.1:3246` with `403`. Requests with
 neither header (CLI, curl, host adapters) are unchanged. This is a guard, not authentication.
 
+## Dictation
+
+These local JSON POSTs require a loopback peer, local Host, same-origin browser context and
+`X-Ecko-Local: 1`. They bypass notification quotas. Neither endpoint can open a microphone.
+
+- `/dashboard/dictation`: send `{}` to read or `{"shortcut":"rightOption","vocabulary":["Ecko"]}`
+  to update settings. Omitted keys are preserved. Also accepts `leftOption`, `rightControl` and
+  `leftControl`. Optional keys: `appearance` (default `original`, or `smoked`, `clear`, `velvet`,
+  `aurora`), `accent` (default `neutral`, or `blue`, `mint`, `coral`, `violet`), `afterDictation`
+  (default `review`, or `copy`, `paste`) and `cleanup` (boolean, default false). Delivery preferences
+  never grant permission. The response includes cumulative `words`, not editable through settings.
+  Up to 100 single-line hints, 80 UTF-16 units each. Responses are not cached.
+- `/capture/idle`: send `action` (`acquire`, `check` or `release`), caller-generated UUID `id` and live
+  owner `pid`. No question plays. Acquire requires idle playback and both capture guards clear;
+  it takes the same exclusive reservation as voice ask. Acquire and check reject microphone mute,
+  disabled external guard, an alias of the private guard or a competing external capture. Both return `id`, the independent guard
+  path (`guard`) and fixed expiration (`expires`, Unix milliseconds). Checks never extend the
+  60-second lease. An unavailable grant returns 409. Release on every exit, including lost
+  responses. Empty cleanup is idempotent; positive `words` count only once against a matching
+  live grant. Idle release history is bounded; saturation refuses new idle grants for a minute.
+
 ## `POST /mute`
 
 Runtime mute (#83, FM-446). Scopes:
 
 - `tts` — speech only. Notifications are accepted, logged, and voice-resolved; speech is suppressed across every provider, including macOS `say`. A line with a sound slot plays its notification sound instead; converse questions and replays stay silent.
-- `mic` — capture / converse / `ecko_ask` booking only. TTS may still speak. The daemon does not open the microphone; this scope refuses the capture-reservation paths Ecko already owns.
+- `mic` — dictation and voice-ask capture. TTS may still speak. The daemon does not open the microphone; this scope refuses the capture-reservation paths Ecko already owns.
 - `all` — both. This is today's mute, and the default when `scope` is omitted.
 
 Muted TTS lines are not held for later replay: they flow through the play queue as usual and are suppressed at speak time; the `/notify` contract is unchanged. Under `tts`, a line with a slot plays its notification sound instead of speaking (see [`POST /mode`](#post-mode)); `all` stays fully silent, and converse questions stay silent under either. The resolution drop-off log tags suppressed events `"muted": true`. `mute.muted` in the response and in `/health` remains the speaker flag (`true` for `tts` and `all`). A mic-only mute reports `muted: false` with `"scope": "mic"`.

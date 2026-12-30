@@ -29,9 +29,10 @@ struct SettingsPage: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if let message = model.editorError { Text(message).font(.caption) }
                     switch model.tab {
                     case .general: GeneralTab(model: model)
-                    case .voice: VoiceTab(model: model)
+                    case .voice: VoiceTab(model: model).task { await model.refreshVoices() }
                     case .alerts: AlertsTab(model: model)
                     case .advanced: AdvancedTab(model: model)
                     }
@@ -81,7 +82,7 @@ struct GeneralTab: View {
     var body: some View {
         Card(title: "Startup") {
             Row(title: "Launch at Login", info: model.login == .unavailable ? "Install Ecko Menu with cli/ecko menubar install to start it at login." : "Start Ecko Menu when you log in.", divider: false, titleIsLabel: true) {
-                Toggle("Launch at Login", isOn: Binding(get: { model.login == .on }, set: { model.setLogin($0) }))
+                Toggle("Launch at Login", isOn: Binding(get: { model.login == .on || model.login == .approval }, set: { model.setLogin($0) }))
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .labelsHidden()
@@ -89,6 +90,11 @@ struct GeneralTab: View {
                     .accessibilityLabel("Launch at Login")
             }
             .foregroundStyle(model.login == .unavailable ? .secondary : .primary)
+            if model.login == .approval { Text("Ecko needs approval from macOS to open at login.").font(.caption) }
+            if let message = model.loginError { Text(message).font(.caption) }
+            if model.login == .approval || model.loginError != nil {
+                Button("Open Login Items in System Settings", action: LoginControl.openSettings)
+            }
         }
         Card(title: "Menu bar") {
             Row(title: "Icon", titleIsLabel: true) {
@@ -143,7 +149,27 @@ struct VoiceTab: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
+        }
+        Card(title: "Voice options") {
+            Row(title: "Edge TTS voices", detail: "edge-tts --list-voices lists the live Edge voice IDs.") {
+                Link("List options", destination: URL(string: "https://github.com/rany2/edge-tts#command-line")!)
+            }
+            Row(title: "Microsoft voice catalog", info: "Browse voice names by language. Edge supports a subset of this catalog.") {
+                Link("Browse voices", destination: URL(string: "https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=tts#text-to-speech")!)
+            }
+            Row(title: "Fallback voice", info: "ECKO_VOICE_PERSONA_NAME and ECKO_VOICE_ID in config.json apply to new sessions without a host voice.") {
+                Button("Edit config.json", action: model.openConfig)
+                    .disabled(model.configURL == nil)
+                    .controlSize(.small)
+            }
+            Row(title: "Persona mappings", detail: mappingsDetail, divider: false) {
+                if case .file = model.voiceDocuments {
+                    Button("Edit voice file", action: model.editVoiceMappings).controlSize(.small)
+                } else {
+                    Link("Setup guide", destination: URL(string: "https://ecko.edheltzel.codes/docs/voices/#edit-a-durable-voice-file")!)
+                }
+            }
         }
         Card(title: "Replay") {
             Row(title: "Lines per replay", info: "How many recent lines the Replay button speaks again.", divider: false, titleIsLabel: true) {
@@ -157,6 +183,17 @@ struct VoiceTab: View {
                 .fixedSize()
                 .accessibilityLabel("Lines per replay")
             }
+        }
+    }
+
+    private var mappingsDetail: String {
+        switch model.voiceDocuments {
+        case .file: "VOICES_PATH in config.json. Restart Ecko after saving."
+        case .noOverride: "No VOICES_PATH in config.json. Set up an editable copy."
+        case .missingConfig: "No config.json yet. Follow the setup guide."
+        case .invalidConfig: "Repair config.json before selecting a voice file."
+        case .unusableOverride: "Set VOICES_PATH to the absolute path of a writable, independent copy you own."
+        case .staged: "The payload is replaced on update. Set up an editable copy."
         }
     }
 }

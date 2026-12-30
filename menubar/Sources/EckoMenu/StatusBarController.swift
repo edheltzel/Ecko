@@ -78,6 +78,7 @@ final class StatusBarController: NSObject {
 final class EckoPanel: NSPanel {
     var onClose: (() -> Void)?
     private let model: AppModel
+    private let help = PanelHelp()
 
     init(model: AppModel) {
         self.model = model
@@ -101,7 +102,7 @@ final class EckoPanel: NSPanel {
         background.wantsLayer = true
         background.layer?.cornerRadius = 12
         background.layer?.masksToBounds = true
-        let host = NSHostingView(rootView: PanelView(model: model))
+        let host = NSHostingView(rootView: PanelView(model: model).environment(help))
         host.frame = background.bounds
         host.autoresizingMask = [.width, .height]
         background.addSubview(host)
@@ -121,6 +122,11 @@ final class EckoPanel: NSPanel {
         invalidateShadow()
     }
 
+    override func orderOut(_ sender: Any?) {
+        help.active = nil
+        super.orderOut(sender)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown {
             if model.recording {
@@ -133,7 +139,9 @@ final class EckoPanel: NSPanel {
     }
 
     override func cancelOperation(_ sender: Any?) {
-        if model.page == .settings {
+        if help.active != nil {
+            help.active = nil
+        } else if model.page == .settings {
             model.back()
         } else {
             onClose?()

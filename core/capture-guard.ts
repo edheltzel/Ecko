@@ -19,7 +19,7 @@
 // Reads are tolerant, mirroring core/mute.ts: a missing, corrupt, or
 // wrong-shaped file means idle, never a crash. Ecko never writes this file.
 
-import { readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { resolveEckoEnv } from "./env";
@@ -58,7 +58,13 @@ export function readCaptureState(
 
   let raw: string;
   try {
-    raw = readFileSync(path, "utf-8");
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+      if (!fstatSync(fd).isFile()) return "idle";
+      raw = readFileSync(fd, "utf-8");
+    } finally {
+      closeSync(fd);
+    }
   } catch {
     return "idle"; // no capture tool on this machine / nothing captured yet
   }

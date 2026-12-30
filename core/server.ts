@@ -54,6 +54,7 @@ import {
   type CaptureReservationRequest,
 } from "./playback-reservation";
 import { readTtsCache, writeTtsCache } from "./tts-cache";
+import { dictationRequest } from "./dictation";
 import { isLocalHostHeader, isSameOriginWrite, readDashboardConfig } from "./dashboard";
 import { looksLikeEdgeVoice } from "../shared/edge-voice";
 import {
@@ -1476,7 +1477,7 @@ export async function speakWithFallback(
   // would pollute the user's capture — skip the voice line, mute-style. Checked
   // at speak time (queue-dequeue), so a line whose turn arrives after the
   // capture ends plays normally. The banner already fired at accept.
-  if (captureReservationHeld() || isCaptureActive()) {
+  if (captureReservationHeld() || isCaptureActive() || isCaptureActive(CONFIG_STATUS.path + ".dictation-capture.json")) {
     console.log('🎙️  Mic capture active — speech held (capture guard)');
     return { success: false, provider: 'capture-held', voice: null, attempts: [], held_for_capture: true };
   }
@@ -2332,6 +2333,15 @@ export const server = serve({
     // and /notify together. Non-loopback GET /health has its own bucket: it
     // still cannot spend /notify, and each call can spawn a provider probe so
     // it stays capped. Exemption uses the socket address, not X-Forwarded-For.
+    if (req.method === "POST" && (url.pathname === "/dashboard/dictation" || url.pathname === "/capture/idle")) {
+      if (!isLoopbackAddress(peer) || !isLocalHostHeader(req.headers.get("host"), bunServer.port) ||
+          req.headers.get("x-ecko-local") !== "1" || !isTrustedVisualRequest(req, url.port) ||
+          !isSameOriginWrite(req.headers.get("origin"), req.headers.get("referer"), url.port)) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      return dictationRequest(req, url.pathname === "/dashboard/dictation", CONFIG_STATUS.path,
+        () => playQueue.depth > 0 || playQueue.inFlightMs !== null);
+    }
     const healthGet = req.method === "GET" && url.pathname === "/health";
     // Dashboard page + its read-only config view: loopback only, and exempt
     // from rate limiting the same way loopback /health is (the page polls).
@@ -2819,6 +2829,8 @@ export const server = serve({
       "GET /voices",
       "GET /dashboard",
       "GET /dashboard/config",
+      "POST /dashboard/dictation",
+      "POST /capture/idle",
     ];
     if (req.method === "POST") {
       return new Response(

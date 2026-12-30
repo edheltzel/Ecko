@@ -42,6 +42,9 @@ final class AppModel {
     private(set) var presentation: MenuPresentation
     private(set) var state: MenuState?
     private(set) var login: LoginState = .unavailable
+    private(set) var loginError: String?
+    private(set) var voiceDocuments = VoiceDocuments.noOverride
+    private(set) var editorError: String?
     private(set) var voices = "Loading…"
     private(set) var toolResult: String?
     private(set) var doctor: DoctorReport?
@@ -110,17 +113,18 @@ final class AppModel {
 
     func opened() {
         page = .main
+        login = loginControl.state
         Task {
             toolStatus = await commandLineTool.status()
-            login = await loginControl.state()
             await refresh()
         }
     }
 
     func showSettings(_ tab: Tab? = nil) {
         if let tab { self.tab = tab }
+        login = loginControl.state
+        voiceDocuments = VoiceDocuments.read()
         page = .settings
-        if voices == "Loading…" || voices == "No answer" { loadVoices() }
     }
 
     func back() {
@@ -184,12 +188,9 @@ final class AppModel {
     }
 
     func setLogin(_ on: Bool) {
-        Task {
-            let run = await loginControl.set(on)
-            if run.code != 0 { lastError = MenuNotice("Could not change Launch at Login: \(run.output)", at: Date()) }
-            login = await loginControl.state()
-            render()
-        }
+        do { try loginControl.set(on); loginError = nil }
+        catch { loginError = "Could not change Open at Login: \(error.localizedDescription)" }
+        login = loginControl.state
     }
 
     func changeTool() {
@@ -260,11 +261,43 @@ final class AppModel {
     }
 
     func openConfig() {
+        guard let url = configURL else { return }
+        editDocument(url)
+    }
+
+    func editVoiceMappings() {
+        voiceDocuments = VoiceDocuments.read()
+        guard case let .file(url) = voiceDocuments else { return }
+        editDocument(url)
+    }
+
+    private func editDocument(_ url: URL) {
         let workspace = NSWorkspace.shared
-        guard let url = configURL,
-              let editor = workspace.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") else { return }
+        let preferred = LSCopyDefaultApplicationURLForURL(url as CFURL, .editor, nil)?.takeRetainedValue() as URL?
+        guard let editor = preferred ?? workspace.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") else {
+            editorError = "No text editor is available for \(url.lastPathComponent)."
+            return
+        }
+        editorError = nil
+        Task {
+            do {
+                _ = try await workspace.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+                onDismiss?()
+            } catch { editorError = error.localizedDescription }
+        }
+    }
+
+    func openDictation() {
         onDismiss?()
-        workspace.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+        let app = Bundle.main.bundleURL.appending(path: "Contents/Helpers/Ecko Dictation.app")
+        Task {
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: app, configuration: .init())
+            } catch {
+                lastError = MenuNotice("Could not open Dictation. Reinstall the menu bar app.", at: Date())
+                render()
+            }
+        }
     }
 
     func openDashboard() {
@@ -282,10 +315,10 @@ final class AppModel {
         perform(state.toggleMuteAll())
     }
 
-    private func loadVoices() {
-        Task {
-            voices = await client.voices()?.summary ?? "No answer"
-        }
+    func refreshVoices() async {
+        voiceDocuments = VoiceDocuments.read()
+        let summary = await client.voices()?.summary
+        if !Task.isCancelled { voices = summary ?? "No answer" }
     }
 
     private func receive(_ event: StreamEvent) {

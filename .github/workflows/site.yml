@@ -8,6 +8,8 @@ on:
     branches: [dev, master]
     paths:
       - "site/**"
+      - "design/patterns/**"
+      - "design/ecko.css"
       - "docs/**"
       - "README.md"
       - "SECURITY.md"
@@ -16,6 +18,8 @@ on:
     branches: [dev, master]
     paths:
       - "site/**"
+      - "design/patterns/**"
+      - "design/ecko.css"
       - "docs/**"
       - "README.md"
       - "SECURITY.md"
