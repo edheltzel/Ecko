@@ -147,8 +147,6 @@ public struct MenuPresentation: Equatable, Sendable {
     public var tool: ToolItem
     public var iconQuiet: Bool
 
-    public var tooltip: String { "Ecko: \(status.text)" }
-
     public func `switch`(_ id: SwitchID) -> Switch {
         switches.first { $0.id == id } ?? Switch(id: id, title: "", help: "", on: false, enabled: false)
     }

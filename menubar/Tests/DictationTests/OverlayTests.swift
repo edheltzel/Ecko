@@ -25,6 +25,33 @@ import Testing
 }
 
 @MainActor
+@Test func movedPanelKeepsItsTitlePositionThroughResizeAndRecording() throws {
+    _ = NSApplication.shared
+    let panel = DictationPanel()
+    let screen = try #require(NSScreen.main).visibleFrame
+    panel.fit(CGSize(width: 480, height: 300))
+    let top = NSPoint(x: screen.minX + 20, y: screen.maxY - 20)
+    panel.setFrameTopLeftPoint(top)
+    panel.fit(CGSize(width: 480, height: 420))
+    #expect(panel.frame.minX == top.x && panel.frame.maxY == top.y)
+    panel.fit(CGSize(width: 318, height: 54), compact: true)
+    #expect(panel.frame.minY == screen.minY + 32)
+    panel.fit(CGSize(width: 480, height: 300))
+    #expect(panel.frame.minX == top.x && panel.frame.maxY == top.y)
+}
+
+@MainActor
+@Test func writableTextAreasCanOmitEnabledButCannotOverrideDisabledOrFailedReads() {
+    for missing in [AXError.attributeUnsupported, .noValue] {
+        #expect(OriginalField.allowsEditing(role: kAXTextAreaRole, status: missing, enabled: nil, writable: true))
+        #expect(!OriginalField.allowsEditing(role: kAXTextAreaRole, status: missing, enabled: nil, writable: false))
+        #expect(!OriginalField.allowsEditing(role: kAXTextFieldRole, status: missing, enabled: nil, writable: true))
+    }
+    #expect(!OriginalField.allowsEditing(role: kAXTextAreaRole, status: .success, enabled: false, writable: true))
+    #expect(!OriginalField.allowsEditing(role: kAXTextAreaRole, status: .cannotComplete, enabled: nil, writable: true))
+}
+
+@MainActor
 @Test func onlyTheOriginalWindowFieldAndRangeAreEligible() {
     func editor(_ pid: pid_t = 3, window: Int = 1, field: Int = 7, start: Int = 20, length: Int = 0) -> FieldIdentity<Int> {
         FieldIdentity(pid: pid, window: window, field: field, selection: NSRange(location: start, length: length))

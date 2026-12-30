@@ -37,6 +37,7 @@ private final class Stub: CaptureIO, DictationOrigin, InsertionTarget {
         return cleaned
     }
     var canCapture = true
+    var needsAccess = false
     var canInsert = true
     var canCopy = true
     var destinations = 0
@@ -45,8 +46,9 @@ private final class Stub: CaptureIO, DictationOrigin, InsertionTarget {
     var onRestore: (() -> Void)?
     var restores = 0
     func activate() { foreground = true }
-    func destination() -> InsertionTarget? {
+    func destination() throws -> InsertionTarget? {
         if !foreground { destinations += 1 }
+        if needsAccess { throw CocoaError(.userCancelled) }
         return canCapture ? self : nil
     }
     func restore(valid: () -> Bool) async -> Bool {
@@ -195,7 +197,7 @@ struct SessionTests {
     }
 
     @Test func deliveryNeedsASeparateLocalGrantAndManualStartNeverPastes() async throws {
-        for (requested, approved, copies) in [(AfterDictation.copy, AfterDictation.review, 0), (.copy, .paste, 0), (.copy, .copy, 1), (.paste, .paste, 0)] {
+        for (requested, approved, copies) in [(AfterDictation.copy, AfterDictation.review, 0), (.copy, .paste, 0), (.review, .copy, 1), (.copy, .copy, 1), (.insert, .insert, 0), (.paste, .paste, 0)] {
             let io = Stub()
             let session = Session(io: io)
             var prefs = settings
@@ -212,8 +214,8 @@ struct SessionTests {
         }
     }
 
-    @Test(arguments: ["matched", "unavailable", "changed", "revoked", "cancelled", "clipboard", "secure", "menuDismissed", "lostFocus"])
-    func pasteOnlyToOriginalTarget(_ scenario: String) async throws {
+    @Test(arguments: ["matched", "unavailable", "changed", "revoked", "cancelled", "clipboard", "secure", "menuDismissed", "lostFocus"], [AfterDictation.insert, .paste])
+    func pasteOnlyToOriginalTarget(_ scenario: String, mode: AfterDictation) async throws {
         let io = Stub()
         io.foreground = false
         io.canCapture = scenario != "unavailable"
@@ -222,7 +224,7 @@ struct SessionTests {
         let session = Session(io: io)
         var prefs = settings
         prefs.afterDictation = .paste
-        session.arm(prefs, generation: session.generation, approved: .paste)
+        session.arm(prefs, generation: session.generation, approved: mode)
         session.begin(hold: true)
         try await wait { session.phase == .listening }
         #expect(io.destinations == 1 && io.begins == 1)
@@ -236,9 +238,13 @@ struct SessionTests {
         }
         io.result?(.success("hello"))
         try await wait { session.phase == .idle }
-        #expect(io.insertions == (["matched", "clipboard"].contains(scenario) ? ["hello"] : []))
-        #expect(io.copies == (scenario == "matched" ? ["hello"] : []))
-        #expect(session.text == (["unavailable", "changed", "clipboard", "secure", "menuDismissed", "lostFocus"].contains(scenario) ? "hello" : ""))
+        let inserted = ["matched", "clipboard"].contains(scenario)
+        let copied = mode == .paste && scenario == "matched"
+        #expect(io.insertions == (inserted ? ["hello"] : []))
+        #expect(io.copies == (copied ? ["hello"] : []))
+        #expect(session.delivered == (mode == .insert ? inserted : copied))
+        let discarded = scenario == "cancelled" || scenario == "revoked"
+        #expect(session.text == (session.delivered || discarded ? "" : "hello"))
         if scenario == "menuDismissed" { #expect(session.notice.contains("Copy")) }
     }
 
@@ -267,6 +273,25 @@ struct SessionTests {
         io.result?(.success("hello"))
         try await wait { session.phase == .idle }
         #expect(io.destinations == 1 && io.insertions == ["hello"])
+    }
+
+    @Test func permissionPromptDoesNotActivateOrRecord() async throws {
+        let io = Stub()
+        io.foreground = false
+        io.needsAccess = true
+        let session = Session(io: io)
+        session.arm(settings, generation: session.generation, approved: .insert)
+        session.begin(hold: true)
+        try await wait { session.phase == .idle }
+        #expect(io.destinations == 1 && !io.foreground && io.begins == 0)
+        #expect(session.notice.contains("hold again"))
+        io.needsAccess = false
+        session.begin(hold: true)
+        try await wait { session.phase == .listening }
+        session.finish()
+        io.result?(.success("hello"))
+        try await wait { session.phase == .idle }
+        #expect(io.insertions == ["hello"] && io.copies.isEmpty)
     }
 
     @Test func clipboardHoldReturnsFocusWithoutReadingTheField() async throws {
@@ -323,7 +348,7 @@ struct SessionTests {
         #expect(io.begins == 1 && io.releases == [1] && io.copies == ["first"])
     }
 
-    @Test(arguments: [AfterDictation.review, .copy, .paste])
+    @Test(arguments: [AfterDictation.review, .copy, .insert, .paste])
     func losingFocusDuringReleaseKeepsFinalForManualReviewOnly(_ mode: AfterDictation) async throws {
         let io = Stub()
         io.foreground = false

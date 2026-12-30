@@ -52,7 +52,7 @@ struct DictationIsland: View {
     private var status: String {
         switch phase {
         case .idle, .holding:
-            if delivered { return action == .paste ? "Inserted & copied" : "Copied" }
+            if delivered { return action == .paste ? "Inserted & copied" : action == .insert ? "Inserted" : "Copied" }
             return "Ready"
         case .preparing: return "Preparing…"
         case .listening: return "Listening"
@@ -66,6 +66,7 @@ struct DictationIsland: View {
         switch action {
         case .review: "Review"
         case .copy: "Clipboard"
+        case .insert: ready || holding ? "Insert" : "Review"
         case .paste: ready || holding ? "Insert + copy" : "Review"
         }
     }
@@ -109,7 +110,7 @@ struct DictationIsland: View {
                         .background(tint, in: Circle())
                 }
                 .accessibilityLabel("Start dictation")
-                .help(action == .paste ? "Start for manual review. Hold the shortcut to insert." : "Start dictation")
+                .help(action.inserts ? "Start for manual review. Hold the shortcut to insert." : "Start dictation")
             } else if listening && !holding {
                 Button(action: finish) {
                     Image(systemName: "checkmark")

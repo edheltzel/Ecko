@@ -190,8 +190,4 @@ private func present(
         #expect(try present("silent-banner-off-snooze").iconQuiet)
         #expect(!(try present("baseline", service: .disabled).iconQuiet))
     }
-
-    @Test func theTooltipCarriesTheStatus() throws {
-        #expect(try present("mute-tts").tooltip == "Ecko: Voice muted")
-    }
 }

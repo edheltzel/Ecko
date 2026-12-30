@@ -1,4 +1,5 @@
 import AppKit
+@preconcurrency import ApplicationServices
 import Carbon.HIToolbox
 import DictationCore
 import SwiftUI
@@ -7,6 +8,9 @@ import SwiftUI
 final class DictationPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    private var compact: Bool?
+    private var panelTopLeft: NSPoint?
+    private var islandOrigin: NSPoint?
 
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 460, height: 360),
@@ -34,10 +38,25 @@ final class DictationPanel: NSPanel {
         level = active ? .statusBar : .floating
     }
 
-    func fit(_ size: CGSize) {
+    func fit(_ size: CGSize, compact: Bool = false) {
         guard size.width > 0, size.height > 0, let bounds = (screen ?? NSScreen.main)?.visibleFrame else { return }
-        let frame = NSRect(x: bounds.midX - size.width / 2, y: bounds.minY + 32, width: size.width, height: size.height)
-        setFrame(constrainFrameRect(frame.integral, to: screen), display: true, animate: false)
+        if self.compact == true {
+            islandOrigin = frame.origin
+        } else if self.compact == false {
+            panelTopLeft = NSPoint(x: frame.minX, y: frame.maxY)
+        }
+        self.compact = compact
+        let origin: NSPoint
+        if compact {
+            origin = islandOrigin ?? NSPoint(x: bounds.midX - size.width / 2, y: bounds.minY + 32)
+        } else {
+            let top = panelTopLeft ?? NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY + size.height / 2)
+            origin = NSPoint(x: top.x, y: top.y - size.height)
+        }
+        var next = NSRect(origin: origin, size: size).integral
+        next.origin.x = max(bounds.minX, min(next.minX, bounds.maxX - next.width))
+        next.origin.y = max(bounds.minY, min(next.minY, bounds.maxY - next.height))
+        setFrame(next, display: true, animate: false)
         invalidateShadow()
     }
 
@@ -49,6 +68,56 @@ final class DictationPanel: NSPanel {
         }
         return super.performKeyEquivalent(with: event)
     }
+}
+
+private struct PanelDragArea: NSViewRepresentable {
+    final class Handle: NSView {
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+    func updateNSView(_ view: Handle, context: Context) {}
+}
+
+private struct AppDragIcon: NSViewRepresentable {
+    @Binding var notice: String
+
+    final class Icon: NSView, NSDraggingSource {
+        var notice: Binding<String>?
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func draw(_ dirtyRect: NSRect) {
+            NSApp.applicationIconImage.draw(in: bounds)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            let item = NSDraggingItem(pasteboardWriter: Bundle.main.bundleURL as NSURL)
+            item.setDraggingFrame(bounds, contents: NSApp.applicationIconImage)
+            beginDraggingSession(with: [item], event: event, source: self)
+        }
+
+        func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+            [.copy, .link, .generic]
+        }
+
+        func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
+            notice?.wrappedValue = operation.isEmpty
+                ? "Drop not accepted. Use + in System Settings and choose Ecko Dictation."
+                : "Check System Settings to finish granting access."
+        }
+    }
+
+    func makeNSView(context: Context) -> Icon {
+        let icon = Icon()
+        icon.setAccessibilityElement(true)
+        icon.setAccessibilityRole(.image)
+        icon.setAccessibilityLabel("Drag Ecko Dictation into System Settings")
+        return icon
+    }
+
+    func updateNSView(_ view: Icon, context: Context) { view.notice = $notice }
 }
 
 @main @MainActor
@@ -120,7 +189,8 @@ private struct DictationView: View {
     @State private var arming = false
     @State private var notice = ""
     @State private var preview: DictationSettings?
-    @State private var approved: AfterDictation = .review
+    @State private var delivery: AfterDictation = .review
+    @State private var accessibility = AXIsProcessTrusted()
 
     private var status: String {
         switch session.phase {
@@ -155,32 +225,51 @@ private struct DictationView: View {
                                 cancel: { session.cancel() }, finish: { session.finish() },
                                 start: { session.begin(hold: false) }, end: end, reduceMotion: reduceMotion)
             } else {
-                panel.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+                panel
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.separator).allowsHitTesting(false))
             }
         }
         .fixedSize()
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { mic.window?.fit($0) }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { mic.window?.fit($0, compact: compact) }
         .onChange(of: busy) { _, active in mic.window?.prioritize(active) }
+        .onChange(of: delivery) { notice = "" }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in end() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)) { _ in end() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidSleepNotification)) { _ in end() }
         .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.screenIsLocked"))) { _ in end() }
-        .onChange(of: session.generation) { approved = .review }
-        .onChange(of: global) { approved = .review }
-        .task { preview = try? await mic.client.settings() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            accessibility = AXIsProcessTrusted()
+        }
+        .onChange(of: session.generation) { delivery = preview?.afterDictation ?? .review }
+        .task {
+            preview = try? await mic.client.settings()
+            delivery = preview?.afterDictation ?? .review
+        }
     }
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Label("Ecko · \(status)", systemImage: "mic")
-                    .font(.title2.bold())
-                Spacer()
+                HStack(spacing: 10) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable().frame(width: 42, height: 42).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Ecko Dictation").font(.title2.bold())
+                        Text(session.settings == nil ? "On-device speech recognition" : status)
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .overlay(PanelDragArea().accessibilityHidden(true))
                 if session.settings != nil {
                     Button("End session", action: end)
                 }
-                Button { mic.window?.close() } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).accessibilityLabel("Quit Ecko Dictation").help("Quit Ecko Dictation")
+                Button { mic.window?.close() } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+                        .frame(width: 26, height: 26).background(.quinary, in: Circle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Quit Ecko Dictation")
             }
             if session.settings != nil {
                 if !session.text.isEmpty {
@@ -196,8 +285,8 @@ private struct DictationView: View {
                 consent
             }
         }
-        .padding(24)
-        .frame(width: 460, alignment: .leading)
+        .padding(20)
+        .frame(width: 480, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -215,33 +304,98 @@ private struct DictationView: View {
     }
 
     @ViewBuilder private var consent: some View {
-        Text("Allow the microphone and on-device speech for this window’s session. Wait for Listening before speaking. Release the shortcut or select ✓ to finish (40 seconds maximum). Review and copy manually unless you opt in below.")
-        Toggle("Use global hold shortcut: \(preview?.shortcut.label ?? "checking…")", isOn: $global)
-            .disabled(arming)
-        Text("Optional Input Monitoring observes modifier changes and other key presses to cancel chords. No keys are saved or blocked. The island takes focus during a hold. A menu may close. Leaving the island cancels recording.")
-            .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: $global) {
+                Label("Hold \(preview?.shortcut.label ?? "shortcut") to dictate", systemImage: "keyboard")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch).disabled(arming)
+            Text(global
+                ? "Input Monitoring cancels a hold if you press another key. No keys are saved or blocked. Leaving the island cancels recording."
+                : "Use the microphone button instead. Wait for Listening, then speak for up to 40 seconds.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .background(.quinary, in: RoundedRectangle(cornerRadius: 12))
         if preview?.cleanup == true {
             Text("On-device punctuation cleanup is on. Review any changes before copying. No audio goes to the model.")
         }
-        if let action = preview?.afterDictation, action != .review {
-            let paste = action == .paste
-            Toggle(paste ? "Insert into the original field and copy this session" : "Copy each result to the clipboard this session",
-                   isOn: Binding(get: { approved == action }, set: { approved = $0 ? action : .review }))
-                .disabled(arming || (paste && !global))
-            Text(paste ? "Needs the global shortcut, Accessibility and a supported field. Replaces the selection and clipboard, never submits. Otherwise review manually." : "Other apps and Universal Clipboard may access copied text.")
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("After dictation").font(.headline)
+            Picker("After dictation this session", selection: $delivery) {
+                Text("Review").tag(AfterDictation.review)
+                Text("Copy").tag(AfterDictation.copy)
+                Text("Insert").tag(AfterDictation.insert)
+                Text("Insert + copy").tag(AfterDictation.paste)
+            }
+            .labelsHidden().pickerStyle(.segmented).controlSize(.large).disabled(arming || preview == nil)
+            if delivery == .review {
+                Text("Read each result before copying or discarding it.")
+            }
+            if delivery.inserts {
+                Text(global
+                    ? "Hold the shortcut to replace the selection in the original field. Ecko never presses Send."
+                    : "Turn on the hold shortcut to insert. The microphone button always opens review in this mode.")
+            }
+            if delivery == .copy || delivery == .paste {
+                Text("Replaces the clipboard. Other apps and Universal Clipboard may read it.")
+            }
         }
+        .font(.callout)
+        if delivery.inserts && !accessibility {
+            HStack(spacing: 12) {
+                AppDragIcon(notice: $notice).frame(width: 52, height: 52)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Allow access to the destination app").font(.headline)
+                    Text(OriginalApplication.scopedAccess
+                        ? "Hold in the destination app to request access, then hold again to dictate. For manual setup, use + in System Settings and drag this icon into the file picker."
+                        : "Drag this icon into the Accessibility list, then turn on Ecko Dictation.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    HStack {
+                        Button("Open System Settings…") {
+                            if !OriginalApplication.scopedAccess {
+                                let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+                                _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+                            }
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                        }
+                        Button("Show in Finder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                        }
+                    }
+                    .controlSize(.small).padding(.top, 4)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(.quinary, in: RoundedRectangle(cornerRadius: 12))
+        }
+        Divider()
         HStack {
-            Link("Dictation settings", destination: mic.client.dashboard)
+            Link(destination: mic.client.dashboard) {
+                Label("Settings", systemImage: "gearshape")
+            }
             Spacer()
-            Button(arming ? "Checking…" : "Allow for this session") { arm() }
-                .disabled(arming || session.phase != .idle).buttonStyle(.borderedProminent)
+            Button(arming ? "Checking…" : allowTitle) { arm() }
+                .disabled(arming || session.phase != .idle || (delivery.inserts && !global))
+                .buttonStyle(.borderedProminent).controlSize(.large)
         }
         if !notice.isEmpty { Text(notice).foregroundStyle(.secondary) }
     }
 
+    private var allowTitle: String {
+        switch delivery {
+        case .review: "Allow for this session"
+        case .copy: "Allow auto-copy this session"
+        case .insert: "Allow insertion this session"
+        case .paste: "Allow insert + copy this session"
+        }
+    }
+
     private func arm() {
         guard !arming, session.phase == .idle else { return }
+        let approved = delivery
         arming = true
         notice = ""
         let generation = session.generation
@@ -256,7 +410,7 @@ private struct DictationView: View {
             let actionChanged = preview?.afterDictation != settings.afterDictation || preview?.cleanup != settings.cleanup
             preview = settings
             if actionChanged {
-                approved = .review
+                delivery = settings.afterDictation ?? .review
                 notice = "After dictation changed. Review the new setting before arming."
                 return
             }
@@ -277,7 +431,6 @@ private struct DictationView: View {
             }
             guard session.generation == generation, mic.foreground else { mic.shortcut.stop(); return }
             if !session.arm(settings, generation: generation, approved: approved) { mic.shortcut.stop() }
-            approved = .review
         }
     }
 }

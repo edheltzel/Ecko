@@ -1,5 +1,5 @@
 import AppKit
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import Carbon.HIToolbox
 import DictationCore
 
@@ -16,8 +16,30 @@ final class OriginalApplication: DictationOrigin {
         !app.isTerminated && app.isActive && NSWorkspace.shared.frontmostApplication == app
     }
 
-    func destination() -> InsertionTarget? {
+    static var scopedAccess: Bool {
+        #if compiler(>=6.4)
+        if #available(macOS 27.3, *) { return true }
+        #endif
+        return false
+    }
+
+    static func canInsert(in app: NSRunningApplication, prompt: Bool) -> Bool {
+        #if compiler(>=6.4)
+        if #available(macOS 27.3, *), let identifier = app.bundleIdentifier {
+            let options: [String: Any] = [
+                kAXTrustedCheckOptionTargetBundleIdentifier as String: identifier,
+                kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt
+            ]
+            return AXIsProcessTrustedWithOptions(options as CFDictionary)
+        }
+        #endif
+        return AXIsProcessTrusted()
+    }
+
+    func destination() throws -> InsertionTarget? {
         guard isFrontmost else { return nil }
+        guard !IsSecureEventInputEnabled() else { return nil }
+        guard Self.canInsert(in: app, prompt: true) else { throw CocoaError(.userCancelled) }
         return OriginalField.capture(app: app)
     }
 
@@ -60,6 +82,15 @@ final class OriginalField: InsertionTarget {
         }
     }
 
+    static func allowsEditing(role: String, status: AXError, enabled: Bool?, writable: Bool) -> Bool {
+        guard writable else { return false }
+        switch status {
+        case .success: return enabled == true
+        case .attributeUnsupported, .noValue: return role == kAXTextAreaRole && enabled == nil
+        default: return false
+        }
+    }
+
     private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
@@ -72,7 +103,7 @@ final class OriginalField: InsertionTarget {
     }
 
     static func capture(app: NSRunningApplication) -> OriginalField? {
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
+        guard OriginalApplication.canInsert(in: app, prompt: false), !IsSecureEventInputEnabled(),
               NSWorkspace.shared.frontmostApplication == app, app != .current, !app.isTerminated else { return nil }
         let owner = AXUIElementCreateApplication(app.processIdentifier)
         let system = AXUIElementCreateSystemWide()
@@ -85,13 +116,15 @@ final class OriginalField: InsertionTarget {
         var selection = CFRange()
         var subrole: CFTypeRef?
         let status = AXUIElementCopyAttributeValue(field, kAXSubroleAttribute as CFString, &subrole)
+        var enabled: CFTypeRef?
+        let enabledStatus = AXUIElementCopyAttributeValue(field, kAXEnabledAttribute as CFString, &enabled)
         guard AXUIElementGetPid(field, &pid) == .success, pid == app.processIdentifier,
               let role = attribute(field, kAXRoleAttribute) as? String,
               supports(role: role, status: status, subrole: subrole as? String),
-              attribute(field, kAXEnabledAttribute) as? Bool == true,
               attribute(field, kAXFocusedAttribute) as? Bool == true,
               let parent = element(field, kAXWindowAttribute), CFEqual(parent, window),
-              AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &writable) == .success, writable.boolValue,
+              AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &writable) == .success,
+              allowsEditing(role: role, status: enabledStatus, enabled: enabled as? Bool, writable: writable.boolValue),
               let value = attribute(field, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID(),
               AXValueGetValue(value as! AXValue, .cfRange, &selection), selection.location >= 0, selection.length >= 0,
               AXUIElementSetMessagingTimeout(system, 0.15) == .success,
