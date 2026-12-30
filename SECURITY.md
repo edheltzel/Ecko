@@ -69,8 +69,11 @@ cleanup uses a fresh on-device Apple model session with final text only. Ecko st
 Copy replaces the clipboard, where other apps and Universal Clipboard may access it. Automatic
 copy or insertion needs a separate, local per-session opt-in. Only a global hold may target the
 original editable field through Accessibility, after verifying its app, window, element and
-selection range. Ecko refuses secure input, never sends keystrokes, and falls back to review on
-failure. The destination app controls what happens to inserted text.
+selection range. On macOS 27.3 or later, a build with scoped access support requests
+only the destination app. A permission prompt stops the hold before recording. Insert
+alone leaves the clipboard untouched. Ecko refuses secure input, never sends keystrokes,
+and keeps a finished result for review if insertion fails. The destination app controls
+what happens to inserted text.
 
 The [dictation endpoints](docs/http-api.md#dictation) trust local processes like other dashboard
 controls. They cannot start recording or authorize delivery. Local processes can read and change dictation

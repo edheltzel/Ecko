@@ -28,7 +28,11 @@ public enum HoldInput: Sendable {
 public enum IslandAppearance: String, Decodable, Sendable { case original, smoked, clear, velvet, aurora }
 public enum IslandAccent: String, Decodable, Sendable { case neutral, blue, mint, coral, violet }
 
-public enum AfterDictation: String, Decodable, Sendable { case review, copy, paste }
+public enum AfterDictation: String, Decodable, Sendable {
+    case review, copy, insert, paste
+
+    public var inserts: Bool { self == .insert || self == .paste }
+}
 
 @MainActor
 public protocol InsertionTarget: AnyObject {
@@ -38,7 +42,7 @@ public protocol InsertionTarget: AnyObject {
 @MainActor
 public protocol DictationOrigin: AnyObject {
     var isFrontmost: Bool { get }
-    func destination() -> InsertionTarget?
+    func destination() throws -> InsertionTarget?
     func restore(valid: () -> Bool) async -> Bool
 }
 
@@ -128,7 +132,7 @@ public final class Session {
     public func arm(_ settings: DictationSettings, generation: UUID, approved: AfterDictation = .review) -> Bool {
         guard phase == .idle, self.settings == nil, generation == self.generation else { return false }
         self.settings = settings
-        action = settings.afterDictation == approved ? approved : .review
+        action = approved
         notice = ""
         return true
     }
@@ -170,7 +174,14 @@ public final class Session {
                 guard attempt == id else { return }
                 guard io.input == .held else { cancel(); return }
                 guard origin?.isFrontmost != false else { cancel(); return }
-                if action == .paste { destination = origin?.destination() }
+                if action.inserts {
+                    do { destination = try origin?.destination() }
+                    catch {
+                        cancel()
+                        notice = "Allow access to the destination app, then hold again. Or end this session and choose Copy."
+                        return
+                    }
+                }
                 guard io.input == .held, origin?.isFrontmost != false else { cancel(); return }
                 io.activate()
                 for _ in 0..<12 where !io.foreground {
@@ -369,7 +380,7 @@ public final class Session {
         guard valid() else { return }
         returningFocus = true
         defer { returningFocus = false }
-        if action == .paste {
+        if action.inserts {
             guard let origin, let target else {
                 notice = "Use Copy. To insert, allow Accessibility and hold the shortcut in a supported, non-private text field."
                 return
@@ -381,13 +392,18 @@ public final class Session {
             }
         }
         guard valid() else { return }
-        guard io.copy(result) else {
+        if action != .insert && !io.copy(result) {
             notice = action == .paste ? "Inserted, but the clipboard failed. Copy manually if needed." : "Could not copy. Your text is here for review."
             return
         }
         delivered = true
         text = ""
-        notice = action == .paste ? "Inserted and copied." : "Copied to the clipboard."
+        notice = switch action {
+        case .insert: "Inserted."
+        case .paste: "Inserted and copied."
+        case .copy: "Copied to the clipboard."
+        case .review: ""
+        }
         if action == .copy, let origin, io.foreground {
             _ = await origin.restore { self.generation == token && self.delivered && !self.io.secureInput }
         }
