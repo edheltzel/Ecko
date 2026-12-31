@@ -33,7 +33,6 @@ final class StatusBarController: NSObject {
         if panel.isVisible { return }
         guard let button = statusItem.button, let window = button.window else { return }
         model.opened()
-        renderIcon()
         panel.show(below: window.convertToScreen(button.convert(button.bounds, to: nil)))
         button.highlight(true)
         outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
@@ -52,7 +51,6 @@ final class StatusBarController: NSObject {
         if let spaceChanges { NSWorkspace.shared.notificationCenter.removeObserver(spaceChanges) }
         outsideClicks = nil
         spaceChanges = nil
-        renderIcon()
     }
 
     private func renderIcon() {
@@ -68,8 +66,6 @@ final class StatusBarController: NSObject {
         }
         let dimmed = quiet && model.dimWhenQuiet
         if button.appearsDisabled != dimmed { button.appearsDisabled = dimmed }
-        let tooltip = panel.isVisible ? nil : presented.tooltip
-        if button.toolTip != tooltip { button.toolTip = tooltip }
         button.setAccessibilityValue(presented.status.text)
     }
 }

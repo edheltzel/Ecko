@@ -54,6 +54,10 @@ test("private vocabulary is bounded and usage counts a granted final only once",
       expect((await post(invalid, settings)).status).toBe(400);
     }
     expect((await post({ appearance: "aurora" }, settings)).status).toBe(200);
+    for (const afterDictation of ["copy", "insert"]) {
+      expect((await post({ afterDictation }, settings)).status).toBe(200);
+      expect((await (await post({}, settings)).json()).afterDictation).toBe(afterDictation);
+    }
     expect((await post({ accent: "mint", afterDictation: "paste", cleanup: true }, settings)).status).toBe(200);
     expect(await (await post({ ...save, shortcut: "leftControl" }, settings)).json()).toEqual({
       vocabulary: save.vocabulary, shortcut: "leftControl", words: 4, appearance: "aurora", accent: "mint", afterDictation: "paste", cleanup: true,

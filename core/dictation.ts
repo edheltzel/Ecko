@@ -19,7 +19,7 @@ const defaults = { appearance: "original", accent: "neutral", afterDictation: "r
 function validSettings(value: any): boolean {
   return ["original", "smoked", "clear", "velvet", "aurora"].includes(value?.appearance) &&
     typeof value?.cleanup === "boolean" &&
-    ["review", "copy", "paste"].includes(value?.afterDictation) &&
+    ["review", "copy", "insert", "paste"].includes(value?.afterDictation) &&
     ["neutral", "blue", "mint", "coral", "violet"].includes(value?.accent) &&
     ["rightOption", "leftOption", "rightControl", "leftControl"].includes(value?.shortcut) &&
     Array.isArray(value.vocabulary) && value.vocabulary.length <= 100 &&

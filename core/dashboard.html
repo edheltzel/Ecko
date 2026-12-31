@@ -232,10 +232,11 @@
     <select class="inp" id="after-dictation" disabled aria-describedby="after-help">
       <option value="review">Review &amp; copy manually</option>
       <option value="copy">Copy to clipboard</option>
-      <option value="paste">Paste into original field and keep on clipboard</option>
+      <option value="insert">Insert into original field without changing the clipboard</option>
+      <option value="paste">Insert into original field and copy to clipboard</option>
     </select>
   </label>
-  <p class="desc" id="after-help">Automatic actions require separate approval in the Mac app each session. Paste needs the global shortcut, Accessibility and a supported text field. Otherwise review and copy manually. Ecko never presses Send.</p>
+  <p class="desc" id="after-help">Choose a default, then approve it or pick a different action in the Mac app each session. Insertion needs the global shortcut, Accessibility and a supported text field. Otherwise review and copy manually. Ecko never presses Send.</p>
   <label><input type="checkbox" id="cleanup-text" disabled aria-describedby="cleanup-help"> Clean up punctuation on this Mac</label>
   <p class="desc" id="cleanup-help">Uses the installed Apple Intelligence model on macOS 26 or later. Changes need review. If unavailable, you’ll get the original text. No audio goes to the model.</p>
   <label for="vocabulary">Custom vocabulary</label>
