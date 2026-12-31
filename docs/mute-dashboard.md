@@ -81,9 +81,10 @@ happen, through [`GET /events`](http-api.md#get-events).
 | --- | --- | --- | --- |
 | ![Ecko panel: a status card reading Speaking with a Snooze 30 min button, then Sound, Alerts, Quiet time and Replay cards and a footer with the version and Live](assets/screenshots/menubar.png) | ![Ecko panel with an orange dot, the status Voice muted, and an Unmute button](assets/screenshots/menubar-voice-muted.png) | ![Ecko panel with the status Snoozed until a time, a Resume button, and the Quiet time row showing the same deadline](assets/screenshots/menubar-snoozed.png) | ![Ecko panel with a grey dot, every control greyed out, and Offline in the footer](assets/screenshots/menubar-ecko-down.png) |
 
-Click the icon to open a panel; click outside it, press Esc, or click the icon again to close
-it. The panel keeps the app you were using in front, so typing goes back there as soon as it
-closes. It has a fixed size and the same rows in every state.
+Click the icon to check the current status, or use VoiceOver to hear it without opening the
+panel. The icon has no hover tooltip. Click outside the panel, press Esc, or click the icon
+again to close it. The panel keeps the app you were using in front and has a fixed size and
+the same rows in every state.
 
 Hover over a circled **i** for a tooltip, or click it to keep the explanation open. You can
 also Tab to the **About** button for a row and press Space or Return. Esc dismisses the
@@ -125,14 +126,15 @@ Ecko Dictation before replacing or removing the menu bar app.
    Right Control or Left Control. Add up to 100 short vocabulary hints, one per line.
    These guide recognition, not guaranteed replacements. Preview the overlay on light and dark
    backgrounds, choose its appearance and accent, then save. End and re-arm to load changes.
-2. Choose **Dictate** in the Mac menu bar. Optionally enable **Use global hold shortcut**.
-   Choose **Allow for this session**. The host needs Microphone, Speech Recognition and
+2. Choose **Dictate** in the Mac menu bar. Turn on **Hold Right Option (Alt) to dictate**
+   if you want to use the shortcut. The label follows your chosen key.
+   Pick a delivery mode and click its **Allow** button. The app needs Microphone, Speech Recognition and
    on-device recognition for your current language. No cloud fallback. If macOS reports
    Siri or Dictation is off, check **System Settings → Keyboard → Dictation** and allow time
    for the language download. Global holds also need Input Monitoring. If denied, check
    **Privacy & Security** and reopen Ecko Dictation. Without Input Monitoring, select the
    microphone on the island and the checkmark or Return to finish.
-3. Check **Ecko · Ready** and the approved mode: **Review**, **Clipboard** or **Insert + copy**.
+3. Check **Ecko · Ready** and the approved mode: **Review**, **Clipboard**, **Insert** or **Insert + copy**.
    Focus your input, then hold the selected modifier alone for at least 350 ms. The island takes
    foreground focus. Wait for **Ecko · Listening**. Its bars measure current microphone
    input. With Reduce Motion, brightness changes instead of height. Release to finish. Escape,
@@ -144,18 +146,31 @@ Ecko Dictation before replacing or removing the menu bar app.
 4. Select **×** while ready or **End session** in review to stop monitoring and clear the result.
    Close the consent panel to quit Dictation. Quitting the menu bar alone does not close it.
 
-**After dictation** defaults to **Review & copy manually**. Choose **Copy** or **Discard**.
-Two optional dashboard choices require a separate, unchecked approval in the Mac app each session:
+**After dictation** in the dashboard sets the default. Choose a different mode in the Mac
+panel without changing that default. The **Allow** button approves only the displayed mode
+for this session. Successful automatic delivery returns to the island without opening review.
 
-- **Copy to clipboard** replaces the clipboard after a successful hold or button recording. A
+- **Review** (the initial default) shows the text. Choose **Copy** or **Discard**.
+- **Copy** replaces the clipboard after a successful hold or button recording. A
   hold returns focus to the previous app when possible, without reading the field or requiring
   Accessibility. Other apps and Universal Clipboard may access copies.
-- **Paste into original field and keep on clipboard** needs Accessibility access and the global
-  shortcut. Ecko targets the field focused when the 350 ms hold completes, just before the
+- **Insert** replaces the selection without changing the clipboard. **Insert + copy** also
+  copies the text after insertion succeeds. Both need the global shortcut and Accessibility.
+  On macOS 27.3 or later, the first hold can request access to just the destination app.
+  No recording starts while you decide. Allow that app and hold again, or choose **Copy**.
+  If no prompt appears, choose **Open System Settings**. In **System & App Protection
+  Override**, click **+** and select **Ecko Dictation** under **Recently Requested**.
+  If it isn't listed, select **Choose App** and drag the helper icon into the file picker.
+  Use **Choose Apps** to add just the editor you want. If **Ask First** doesn't prompt,
+  **Always** gives ongoing access to that editor until you revoke it. You don't need to
+  grant control of the entire Mac. On older systems use the **Accessibility** list.
+  **Show in Finder** locates the helper.
+  Drag the panel by its title to move it out of the way.
+  Ecko targets the field focused when the 350 ms hold completes, just before the
   island appears. A shorter press does not read the field. Ecko returns to the same app and
   replaces the selection only if the window, field and selection range still match. It never
-  presses Send. The microphone button, password fields, changed focus, unsupported editors or
-  missing access fall back to review. A menu search field must stay open and expose the same
+  presses Send. The microphone button, changed focus and unsupported editors fall back
+  to review. A menu search field must stay open and expose the same
   focused window, text control and range. If it closes, Ecko never redirects the text into the
   underlying document. Check the original field before selecting **Copy**.
 

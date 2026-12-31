@@ -238,7 +238,8 @@ These local JSON POSTs require a loopback peer, local Host, same-origin browser 
   to update settings. Omitted keys are preserved. Also accepts `leftOption`, `rightControl` and
   `leftControl`. Optional keys: `appearance` (default `original`, or `smoked`, `clear`, `velvet`,
   `aurora`), `accent` (default `neutral`, or `blue`, `mint`, `coral`, `violet`), `afterDictation`
-  (default `review`, or `copy`, `paste`) and `cleanup` (boolean, default false). Delivery preferences
+  (default `review`, `copy` for clipboard only, `insert` for field only, or `paste` for both)
+  and `cleanup` (boolean, default false). Delivery preferences
   never grant permission. The response includes cumulative `words`, not editable through settings.
   Up to 100 single-line hints, 80 UTF-16 units each. Responses are not cached.
 - `/capture/idle`: send `action` (`acquire`, `check` or `release`), caller-generated UUID `id` and live

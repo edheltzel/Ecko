@@ -147,8 +147,6 @@ public struct MenuPresentation: Equatable, Sendable {
     public var tool: ToolItem
     public var iconQuiet: Bool
 
-    public var tooltip: String { "Ecko: \(status.text)" }
-
     public func `switch`(_ id: SwitchID) -> Switch {
         switches.first { $0.id == id } ?? Switch(id: id, title: "", help: "", on: false, enabled: false)
     }
@@ -252,7 +250,7 @@ public struct MenuPresentation: Equatable, Sendable {
         return [
             Switch(id: .notifications, title: "Banners", help: "A macOS banner for each message.", on: state?.notifications == true, enabled: live),
             Switch(id: .feedback, title: "Audio feedback", help: feedbackHelp, on: state.map { $0.audio && $0.feedback } ?? false, enabled: state?.canToggleFeedback == true),
-            Switch(id: .microphone, title: "Voice-ask microphone", help: "Allows voice replies and dictation. Each still needs your consent and macOS permission.", on: state?.microphone == true, enabled: live),
+            Switch(id: .microphone, title: "Microphone", help: "Allows voice replies and dictation. Each still needs your consent and macOS permission.", on: state?.microphone == true, enabled: live),
         ]
     }
 
